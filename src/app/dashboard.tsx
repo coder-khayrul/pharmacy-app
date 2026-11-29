@@ -13,6 +13,7 @@ import {
 import { clearAuthToken } from "@/lib/auth";
 import type { UserRole } from "@/lib/auth";
 import { getMedicines, type MedicineInventoryItem } from "@/lib/api";
+import { AppIcon, type AppIconName } from "@/components/app-icon";
 import { auth } from "@/Firebase/firebase.init";
 import { RoleGuard } from "@/components/role-guard";
 
@@ -32,10 +33,12 @@ const palette = {
   red: "#d86c61",
 };
 
-const stats = [
-  { label: "Total sales", value: "৳18,450", change: "+12.8%", tone: palette.emerald, icon: "৳" },
-  { label: "Orders today", value: "128", change: "+8.4%", tone: palette.blue, icon: "#" },
-  { label: "Customers", value: "2,840", change: "+4.6%", tone: palette.red, icon: "o" },
+type DashboardStat = { label: string; value: string; change: string; tone: string; icon: AppIconName };
+
+const stats: DashboardStat[] = [
+  { label: "Total sales", value: "৳18,450", change: "+12.8%", tone: palette.emerald, icon: "Banknote" },
+  { label: "Orders today", value: "128", change: "+8.4%", tone: palette.blue, icon: "ShoppingBag" },
+  { label: "Customers", value: "2,840", change: "+4.6%", tone: palette.red, icon: "Users" },
 ];
 
 const orders = [
@@ -45,11 +48,11 @@ const orders = [
   { id: "#PC-1045", customer: "James Wilson", items: "7 items", amount: "৳124.90", status: "Pending", tone: palette.orangeSoft },
 ];
 
-const footerItems = [
-  { label: "Home", icon: "⌂", tab: "Overview" },
-  { label: "Inventory", icon: "▦", tab: "Inventory" },
-  { label: "Orders", icon: "≡", tab: "Orders" },
-  { label: "Customers", icon: "○", tab: "Customers" },
+const footerItems: { label: string; icon: AppIconName; tab: string }[] = [
+  { label: "Home", icon: "Home", tab: "Overview" },
+  { label: "Inventory", icon: "Package", tab: "Inventory" },
+  { label: "Orders", icon: "ClipboardList", tab: "Orders" },
+  { label: "Customers", icon: "Users", tab: "Customers" },
 ];
 
 const staffRoles: UserRole[] = ["admin", "staff"];
@@ -98,7 +101,7 @@ function DashboardContent({ role }: { role: UserRole }) {
     };
   }, []);
 
-  const dashboardStats = [
+  const dashboardStats: DashboardStat[] = [
     stats[0],
     stats[1],
     {
@@ -106,7 +109,7 @@ function DashboardContent({ role }: { role: UserRole }) {
       value: String(lowStockMedicines.length),
       change: "Needs attention",
       tone: palette.orange,
-      icon: "!",
+      icon: "AlertCircle",
     },
     stats[2],
   ];
@@ -125,7 +128,7 @@ function DashboardContent({ role }: { role: UserRole }) {
             </View>
             <View style={styles.headerActions}>
               <Pressable style={styles.iconButton} accessibilityLabel="Notifications">
-                <Text style={styles.iconText}>!</Text>
+                <AppIcon name="Bell" size={17} color={palette.emeraldDark} />
                 <View style={styles.notificationDot} />
               </Pressable>
               <View style={styles.avatar}><Text style={styles.avatarText}>{role === "admin" ? "AD" : "ST"}</Text></View>
@@ -157,7 +160,7 @@ function DashboardContent({ role }: { role: UserRole }) {
               <Text style={styles.subtitle}>Here&apos;s what&apos;s happening at your pharmacy today.</Text>
             </View>
             <Pressable style={styles.primaryButton}>
-              <Text style={styles.primaryButtonIcon}>+</Text>
+              <AppIcon name="Plus" size={17} color={palette.white} />
               <Text style={styles.primaryButtonText}>New sale</Text>
             </Pressable>
           </View>
@@ -166,7 +169,7 @@ function DashboardContent({ role }: { role: UserRole }) {
             {dashboardStats.map((stat) => (
               <View key={stat.label} style={styles.statCard}>
                 <View style={[styles.statIcon, { backgroundColor: stat.tone + "18" }]}>
-                  <Text style={[styles.statIconText, { color: stat.tone }]}>{stat.icon}</Text>
+                  <AppIcon name={stat.icon} size={17} color={stat.tone} />
                 </View>
                 <Text style={styles.statLabel}>{stat.label}</Text>
                 <Text style={styles.statValue}>{stat.value}</Text>
@@ -180,7 +183,12 @@ function DashboardContent({ role }: { role: UserRole }) {
               <View style={styles.panel}>
                 <View style={styles.panelHeader}>
                   <View><Text style={styles.panelTitle}>Sales overview</Text><Text style={styles.panelHint}>Revenue performance this week</Text></View>
-                  <Pressable style={styles.periodButton}><Text style={styles.periodText}>This week  v</Text></Pressable>
+                  <Pressable style={styles.periodButton}>
+                    <View style={styles.periodRow}>
+                      <Text style={styles.periodText}>This week</Text>
+                      <AppIcon name="ChevronDown" size={13} color={palette.muted} />
+                    </View>
+                  </Pressable>
                 </View>
                 <View style={styles.chartSummary}><Text style={styles.chartTotal}>৳4,280</Text><Text style={styles.chartChange}>+18.2% from last week</Text></View>
                 <View style={styles.chart}>
@@ -197,7 +205,7 @@ function DashboardContent({ role }: { role: UserRole }) {
                 <View style={styles.panelHeader}><View><Text style={styles.panelTitle}>Recent orders</Text><Text style={styles.panelHint}>Your latest pharmacy transactions</Text></View><Pressable><Text style={styles.viewAll}>View all</Text></Pressable></View>
                 {orders.map((order) => (
                   <View key={order.id} style={styles.orderRow}>
-                    <View style={[styles.orderIcon, { backgroundColor: order.tone }]}><Text style={styles.orderIconText}>+</Text></View>
+                  <View style={[styles.orderIcon, { backgroundColor: order.tone }]}><AppIcon name="ShoppingBag" size={16} color={palette.emeraldDark} /></View>
                     <View style={styles.orderCustomer}><Text style={styles.orderId}>{order.id}</Text><Text style={styles.orderMeta}>{order.customer} · {order.items}</Text></View>
                     <Text style={styles.orderAmount}>{order.amount}</Text>
                     <Text style={[styles.orderStatus, { color: order.status === "Pending" ? palette.orange : palette.emeraldDark }]}>{order.status}</Text>
@@ -230,13 +238,13 @@ function DashboardContent({ role }: { role: UserRole }) {
                           <View style={[styles.progressFill, { width: `${level}%`, backgroundColor: tone }]} />
                         </View>
                       </View>
-                      <Text style={[styles.inventoryChevron, { color: tone }]}>›</Text>
+                      <AppIcon name="ChevronRight" size={18} color={tone} />
                     </View>
                   );
                 })}
                 <Pressable style={styles.outlineButton}><Text style={styles.outlineButtonText}>Review inventory</Text></Pressable>
               </View>
-              <View style={styles.tipPanel}><Text style={styles.tipLabel}>QUICK TIP</Text><Text style={styles.tipTitle}>Keep your shelves ready.</Text><Text style={styles.tipCopy}>Review low stock items before the afternoon rush to avoid missed sales.</Text><Pressable><Text style={styles.tipLink}>Open inventory  →</Text></Pressable></View>
+              <View style={styles.tipPanel}><Text style={styles.tipLabel}>QUICK TIP</Text><Text style={styles.tipTitle}>Keep your shelves ready.</Text><Text style={styles.tipCopy}>Review low stock items before the afternoon rush to avoid missed sales.</Text><Pressable style={styles.tipLinkRow}><Text style={styles.tipLink}>Open inventory</Text><AppIcon name="ArrowRight" size={14} color={palette.white} /></Pressable></View>
             </View>
           </View>
         </View>
@@ -252,7 +260,7 @@ function DashboardContent({ role }: { role: UserRole }) {
               style={styles.footerItem}
             >
               <View style={[styles.footerIconWrap, activeTab === item.tab && styles.footerIconWrapActive]}>
-                <Text style={[styles.footerIcon, activeTab === item.tab && styles.footerIconActive]}>{item.icon}</Text>
+                <AppIcon name={item.icon} size={17} color={activeTab === item.tab ? palette.emeraldDark : palette.muted} />
               </View>
               <Text style={[styles.footerLabel, activeTab === item.tab && styles.footerLabelActive]}>{item.label}</Text>
             </Pressable>
@@ -278,7 +286,6 @@ const styles = StyleSheet.create({
   brandCaption: { color: palette.muted, fontSize: 8, fontWeight: "700", letterSpacing: 1 },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 12 },
   iconButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.border, alignItems: "center", justifyContent: "center" },
-  iconText: { color: palette.emeraldDark, fontWeight: "800" },
   notificationDot: { position: "absolute", top: 7, right: 8, width: 5, height: 5, borderRadius: 3, backgroundColor: palette.orange },
   avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: palette.emerald, justifyContent: "center", alignItems: "center" },
   avatarText: { color: palette.white, fontSize: 11, fontWeight: "800" },
@@ -295,12 +302,10 @@ const styles = StyleSheet.create({
   title: { color: palette.text, fontSize: 28, fontWeight: "800" },
   subtitle: { color: palette.muted, fontSize: 14, marginTop: 6 },
   primaryButton: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: palette.emerald, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 16 },
-  primaryButtonIcon: { color: palette.white, fontSize: 19, fontWeight: "400" },
   primaryButtonText: { color: palette.white, fontSize: 13, fontWeight: "800" },
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   statCard: { flexGrow: 1, flexBasis: 190, minHeight: 142, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.border, borderRadius: 12, padding: 16 },
   statIcon: { width: 32, height: 32, borderRadius: 9, alignItems: "center", justifyContent: "center", marginBottom: 12 },
-  statIconText: { fontSize: 17, fontWeight: "800" },
   statLabel: { color: palette.muted, fontSize: 12, fontWeight: "700" },
   statValue: { color: palette.text, fontSize: 24, fontWeight: "800", marginTop: 5 },
   statChange: { fontSize: 11, fontWeight: "700", marginTop: 7 },
@@ -313,6 +318,7 @@ const styles = StyleSheet.create({
   panelTitle: { color: palette.text, fontSize: 16, fontWeight: "800" },
   panelHint: { color: palette.muted, fontSize: 11, marginTop: 4 },
   periodButton: { borderWidth: 1, borderColor: palette.border, borderRadius: 7, paddingHorizontal: 9, paddingVertical: 7 },
+  periodRow: { flexDirection: "row", alignItems: "center", gap: 5 },
   periodText: { color: palette.muted, fontSize: 11, fontWeight: "700" },
   chartSummary: { flexDirection: "row", alignItems: "baseline", gap: 10, marginTop: 22 },
   chartTotal: { color: palette.text, fontSize: 25, fontWeight: "800" },
@@ -324,7 +330,6 @@ const styles = StyleSheet.create({
   viewAll: { color: palette.emeraldDark, fontSize: 12, fontWeight: "800" },
   orderRow: { minHeight: 62, flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderTopColor: palette.border, marginTop: 14, paddingTop: 13, gap: 10 },
   orderIcon: { width: 32, height: 32, borderRadius: 9, alignItems: "center", justifyContent: "center" },
-  orderIconText: { color: palette.emeraldDark, fontSize: 17, fontWeight: "800" },
   orderCustomer: { flex: 1 },
   orderId: { color: palette.text, fontSize: 12, fontWeight: "800" },
   orderMeta: { color: palette.muted, fontSize: 11, marginTop: 4 },
@@ -339,21 +344,19 @@ const styles = StyleSheet.create({
   inventoryError: { color: palette.red, fontSize: 12, lineHeight: 18, marginTop: 16 },
   progressTrack: { height: 5, backgroundColor: palette.background, borderRadius: 3, marginTop: 9, overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: 3 },
-  inventoryChevron: { fontSize: 24, fontWeight: "400" },
   outlineButton: { alignItems: "center", borderWidth: 1, borderColor: palette.border, borderRadius: 8, paddingVertical: 10, marginTop: 18 },
   outlineButtonText: { color: palette.emeraldDark, fontSize: 12, fontWeight: "800" },
   tipPanel: { backgroundColor: palette.emeraldDark, borderRadius: 12, padding: 19 },
   tipLabel: { color: palette.mint, fontSize: 9, fontWeight: "800", letterSpacing: 1.2 },
   tipTitle: { color: palette.white, fontSize: 18, fontWeight: "800", marginTop: 12 },
   tipCopy: { color: "#bce6d7", fontSize: 12, lineHeight: 18, marginTop: 8 },
-  tipLink: { color: palette.white, fontSize: 12, fontWeight: "800", marginTop: 18 },
+  tipLinkRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 18 },
+  tipLink: { color: palette.white, fontSize: 12, fontWeight: "800" },
   footerMenu: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingBottom: 12, paddingTop: 8, backgroundColor: "rgba(243, 251, 247, 0.96)", borderTopWidth: 1, borderTopColor: palette.border },
   footerMenuInner: { width: "100%", maxWidth: 620, alignSelf: "center", minHeight: 62, flexDirection: "row", alignItems: "center", justifyContent: "space-around", backgroundColor: palette.white, borderWidth: 1, borderColor: palette.border, borderRadius: 18, paddingHorizontal: 8, shadowColor: palette.emeraldDark, shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 8 },
   footerItem: { minWidth: 66, alignItems: "center", justifyContent: "center", paddingVertical: 6, gap: 3 },
   footerIconWrap: { width: 32, height: 27, borderRadius: 9, alignItems: "center", justifyContent: "center" },
   footerIconWrapActive: { backgroundColor: palette.mint },
-  footerIcon: { color: palette.muted, fontSize: 18, lineHeight: 20, fontWeight: "700" },
-  footerIconActive: { color: palette.emeraldDark },
   footerLabel: { color: palette.muted, fontSize: 10, fontWeight: "700" },
   footerLabelActive: { color: palette.emeraldDark },
 });

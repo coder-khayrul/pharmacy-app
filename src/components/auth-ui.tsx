@@ -8,6 +8,8 @@ import {
   View,
 } from "react-native";
 
+import { AppIcon } from "@/components/app-icon";
+
 const colors = {
   green: "#0e9d77",
   greenDark: "#087457",
@@ -55,10 +57,7 @@ export function PasswordField({
           hitSlop={10}
           style={styles.eyeButton}
         >
-          <View style={styles.eyeShape}>
-            <View style={styles.eyePupil} />
-          </View>
-          {!isVisible && <View style={styles.eyeSlash} />}
+          <AppIcon name={isVisible ? "EyeOff" : "Eye"} size={18} color={colors.muted} />
         </Pressable>
       </View>
     </View>
@@ -79,9 +78,7 @@ export function PasswordRequirements({ password }: { password: string }) {
       {rules.map((rule) => (
         <View key={rule.label} style={styles.ruleRow}>
           <View style={[styles.ruleIcon, rule.valid ? styles.ruleIconValid : styles.ruleIconInvalid]}>
-            <Text style={[styles.ruleIconText, rule.valid ? styles.validText : styles.invalidText]}>
-              {rule.valid ? "✓" : "×"}
-            </Text>
+            <AppIcon name={rule.valid ? "Check" : "X"} size={11} color={rule.valid ? colors.greenDark : colors.red} />
           </View>
           <Text style={[styles.ruleText, rule.valid && styles.ruleTextValid]}>{rule.label}</Text>
         </View>
@@ -126,11 +123,21 @@ export function FormToast({
       ]}
     >
       <View style={styles.toastMark}>
-        <Text style={styles.toastMarkText}>{kind === "error" ? "!" : kind === "success" ? "✓" : "i"}</Text>
+        <AppIcon
+          name={kind === "error" ? "AlertCircle" : kind === "success" ? "CircleCheck" : "Info"}
+          size={16}
+          color={kind === "error" ? colors.red : colors.greenDark}
+        />
       </View>
       <Text style={styles.toastMessage}>{message}</Text>
-      <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityLabel="Dismiss notification" hitSlop={8}>
-        <Text style={styles.toastClose}>×</Text>
+      <Pressable
+        onPress={onDismiss}
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss notification"
+        hitSlop={8}
+        style={styles.toastDismiss}
+      >
+        <AppIcon name="X" size={16} color={colors.muted} />
       </Pressable>
     </Animated.View>
   );
@@ -169,28 +176,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  eyeShape: {
-    width: 19,
-    height: 13,
-    borderWidth: 1.7,
-    borderColor: colors.muted,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  eyePupil: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.muted,
-  },
-  eyeSlash: {
-    position: "absolute",
-    width: 23,
-    height: 1.5,
-    backgroundColor: colors.muted,
-    transform: [{ rotate: "-42deg" }],
-  },
   rulesList: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -219,11 +204,6 @@ const styles = StyleSheet.create({
   ruleIconInvalid: {
     backgroundColor: "#fff0f0",
     borderColor: "#edc2c4",
-  },
-  ruleIconText: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: "900",
   },
   validText: {
     color: colors.greenDark,
@@ -282,11 +262,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginRight: 10,
   },
-  toastMarkText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "900",
-  },
   toastMessage: {
     color: colors.text,
     flex: 1,
@@ -294,10 +269,11 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     fontWeight: "700",
   },
-  toastClose: {
-    color: colors.muted,
-    fontSize: 22,
-    lineHeight: 24,
+  toastDismiss: {
+    width: 26,
+    height: 26,
+    alignItems: "center",
+    justifyContent: "center",
     marginLeft: 8,
   },
 });

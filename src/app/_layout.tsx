@@ -9,6 +9,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { Text, TextInput, useColorScheme } from "react-native";
 import { useFonts } from "expo-font";
+import { CartProvider } from "@/context/cart-context";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -56,10 +57,12 @@ export default function RootLayout() {
   }
 
   return (
-    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-      <Stack
-        screenOptions={{ headerShown: false, animation: "fade_from_bottom" }}
-      />
-    </ThemeProvider>
+    <CartProvider>
+      <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+        <Stack
+          screenOptions={{ headerShown: false, animation: "fade_from_bottom" }}
+        />
+      </ThemeProvider>
+    </CartProvider>
   );
 }

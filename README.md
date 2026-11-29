@@ -28,6 +28,17 @@ If signup reports that the Firebase ID token has the wrong `aud` claim, the runn
 
 Never commit either `.env` file or the Firebase service-account JSON. Firebase password reset emails are sent directly by Firebase Authentication.
 
+## Customer checkout and payment testing
+
+The customer shop cart continues into a delivery checkout, and the API rechecks medicine price and stock before saving an order. Cash on delivery works without a payment provider. Online options are shown only after their server-side test credentials are configured.
+
+- **bKash sandbox:** Set `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_APP_KEY`, and `BKASH_APP_SECRET` in `server/.env`. Keep `BKASH_BASE_URL` on the sandbox host while testing.
+- **Stripe test mode:** Keep `STRIPE_SECRET_KEY` server-only. Stripe Checkout first attempts to charge the BDT total directly; no conversion is applied. If Stripe specifically rejects BDT, the app offers USD only when `STRIPE_BDT_TO_USD_RATE` is configured, and requires the customer to review and confirm the BDT total, USD equivalent, and exact configured rate before redirecting. Set that variable to the number of USD units per 1 BDT from a rate source you choose; no rate is provided by the app. Your Stripe account's BDT support cannot be determined from configuration alone. `STRIPE_PUBLISHABLE_KEY` is not needed by this hosted Checkout flow.
+- **Provider callbacks:** bKash callbacks and Stripe's hosted Checkout return endpoint need a publicly reachable API. Set `PUBLIC_API_URL` to that HTTPS API base including `/api` (for example, your temporary HTTPS development tunnel plus `/api`). Set `PAYMENT_RETURN_URL` to a route in the app that can receive `orderId` and `status`; the default is `pharmacyapp://checkout-result`. A custom app scheme requires a development or production build to be registered on the device.
+- **Stripe webhook (required for verified order updates):** Set `STRIPE_WEBHOOK_SECRET` to the signing secret for `POST {PUBLIC_API_URL}/checkout/stripe/webhook`. Subscribe to Checkout Session completion, async success/failure, expiration, and payment-intent failure events. The API verifies signatures, checks payment amount/currency against the order, and processes state changes idempotently. The browser return alone never confirms payment.
+
+Use the payment provider's sandbox credentials and test accounts/cards only. Stripe account country and presentment-currency support still apply even in test mode. Provider secrets belong only in `server/.env`; never add them to the Expo app or commit them. Pending online orders reserve stock until payment succeeds, the provider confirms failure/expiration, or an unconfirmed USD quote is cancelled.
+
 ### Account roles and admin test registration
 
 Public signup always creates a **customer** account. Pharmacy staff and admin access is assigned only by the API from the server-side `STAFF_EMAILS` and `ADMIN_EMAILS` comma-separated allowlists; the app never accepts a role from the signup form. Add the exact email address to the desired allowlist in `server/.env` **before** registering, restart the API, then use the normal verified signup flow. For example, put a dedicated test address in `ADMIN_EMAILS`, register it through the app, and log in to open the admin dashboard. Keep these allowlists server-only; after restarting the API, removing an address revokes its elevated API access.

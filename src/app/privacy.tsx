@@ -2,6 +2,8 @@ import { router } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AppIcon } from "@/components/app-icon";
+
 const sections = [
   {
     title: "Information used",
@@ -26,7 +28,7 @@ export default function PrivacyScreen() {
     <SafeAreaView style={styles.screen}>
       <View style={styles.topBar}>
         <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
-          <Text style={styles.backIcon}>‹</Text>
+          <AppIcon name="ArrowLeft" size={18} color="#087457" />
         </Pressable>
         <Text style={styles.topLabel}>PHARMACARE</Text>
         <View style={styles.topSpacer} />
@@ -69,7 +71,6 @@ const styles = StyleSheet.create({
     borderBottomColor: "#e3eee8",
   },
   backButton: { width: 38, height: 38, borderRadius: 12, backgroundColor: "#e7f6ee", alignItems: "center", justifyContent: "center" },
-  backIcon: { color: "#087457", fontSize: 30, lineHeight: 33, marginTop: -3 },
   topLabel: { color: "#087457", fontSize: 12, fontWeight: "800", letterSpacing: 1.2 },
   topSpacer: { width: 38 },
   content: { width: "100%", maxWidth: 680, alignSelf: "center", paddingHorizontal: 26, paddingTop: 34, paddingBottom: 40 },

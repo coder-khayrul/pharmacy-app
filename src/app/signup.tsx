@@ -14,6 +14,7 @@ import {
 } from "react-native";
 
   import { FormToast, PasswordField, PasswordRequirements } from "@/components/auth-ui";
+  import { AppIcon } from "@/components/app-icon";
   import { completeSignup, requestSignupVerification, verifySignupCode } from "@/lib/auth";
 
 const palette = {
@@ -165,7 +166,7 @@ export default function SignupScreen() {
                   onPress={() => setAcceptedTerms((current) => !current)}
                   style={[styles.checkbox, acceptedTerms && styles.checkboxSelected]}
                 >
-                  {acceptedTerms && <Text style={styles.checkboxCheck}>✓</Text>}
+                  {acceptedTerms && <AppIcon name="Check" size={14} color={palette.white} />}
                 </Pressable>
                 <Text style={styles.checkText}>
                   I agree to the <Text style={styles.policyLink} onPress={() => router.push("/privacy")}>Privacy Policy</Text>

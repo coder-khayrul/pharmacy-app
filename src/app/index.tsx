@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AppIcon } from "@/components/app-icon";
 
 const palette = {
   emerald: "#0e9d77",
@@ -73,12 +74,12 @@ function FeatureArtwork({ kind, tone }: { kind: SlideKind; tone: string }) {
     return (
       <View style={styles.artworkFrame}>
         <View style={styles.artworkHeader}>
-          <View style={styles.artworkMenu} />
+          <AppIcon name="Menu" size={15} color={palette.emerald} />
           <Text style={styles.artworkHeaderText}>Inventory</Text>
-          <Text style={styles.artworkHeaderAction}>+</Text>
+          <AppIcon name="Plus" size={16} color={palette.emerald} />
         </View>
         <View style={styles.searchBar}>
-          <Text style={styles.searchIcon}>o</Text>
+          <AppIcon name="Search" size={13} color={palette.muted} />
           <Text style={styles.searchText}>Search medicines</Text>
         </View>
         {[
@@ -94,11 +95,11 @@ function FeatureArtwork({ kind, tone }: { kind: SlideKind; tone: string }) {
               <Text style={styles.medicineName}>{name}</Text>
               <Text style={styles.medicineStock}>{stock}</Text>
             </View>
-            <Text style={styles.rowChevron}>{">"}</Text>
+            <AppIcon name="ChevronRight" size={15} color={palette.muted} />
           </View>
         ))}
         <View style={styles.alertStrip}>
-          <Text style={[styles.alertMark, { color: tone }]}>!</Text>
+          <AppIcon name="AlertCircle" size={15} color={tone} />
           <Text style={styles.alertText}>3 items need attention</Text>
         </View>
       </View>
@@ -109,13 +110,13 @@ function FeatureArtwork({ kind, tone }: { kind: SlideKind; tone: string }) {
     return (
       <View style={styles.artworkFrame}>
         <View style={styles.artworkHeader}>
-          <View style={styles.artworkMenu} />
+          <AppIcon name="Menu" size={15} color={palette.emerald} />
           <Text style={styles.artworkHeaderText}>Order summary</Text>
-          <Text style={styles.artworkHeaderAction}>...</Text>
+          <AppIcon name="MoreHorizontal" size={16} color={palette.emerald} />
         </View>
         <View style={styles.checkoutBadge}>
           <View style={[styles.checkCircle, { backgroundColor: tone }]}>
-            <Text style={styles.checkMark}>+</Text>
+            <AppIcon name="Check" size={17} color={palette.white} />
           </View>
           <View>
             <Text style={styles.checkoutTitle}>Payment verified</Text>
@@ -130,7 +131,7 @@ function FeatureArtwork({ kind, tone }: { kind: SlideKind; tone: string }) {
         <View style={styles.invoiceLineShort} />
         <View style={[styles.payButton, { backgroundColor: tone }]}>
           <Text style={styles.payButtonText}>View invoice</Text>
-          <Text style={styles.payButtonArrow}>{">"}</Text>
+          <AppIcon name="ArrowRight" size={14} color={palette.white} />
         </View>
       </View>
     );
@@ -139,7 +140,7 @@ function FeatureArtwork({ kind, tone }: { kind: SlideKind; tone: string }) {
   return (
     <View style={styles.artworkFrame}>
       <View style={styles.artworkHeader}>
-        <View style={styles.artworkMenu} />
+        <AppIcon name="Menu" size={15} color={palette.emerald} />
         <Text style={styles.artworkHeaderText}>Good morning, Admin</Text>
         <View style={styles.notificationDot} />
       </View>
@@ -173,12 +174,12 @@ function FeatureArtwork({ kind, tone }: { kind: SlideKind; tone: string }) {
         </View>
       </View>
       <View style={styles.recentRow}>
-        <View style={styles.recentIcon} />
+        <View style={styles.recentIcon}><AppIcon name="ClipboardList" size={16} color={palette.emeraldDark} /></View>
         <View style={styles.medicineCopy}>
           <Text style={styles.medicineName}>Recent orders</Text>
           <Text style={styles.medicineStock}>Everything in one view</Text>
         </View>
-        <Text style={styles.rowChevron}>{">"}</Text>
+        <AppIcon name="ChevronRight" size={15} color={palette.muted} />
       </View>
     </View>
   );
@@ -268,7 +269,7 @@ export default function WelcomeScreen() {
 
         <Pressable style={styles.primaryButton} onPress={goNext}>
           <Text style={styles.primaryButtonText}>{isLastSlide ? "Get started" : "Next"}</Text>
-          <Text style={styles.primaryButtonArrow}>{">"}</Text>
+          <AppIcon name="ArrowRight" size={16} color={palette.white} />
         </Pressable>
 
         {isLastSlide && (
@@ -394,24 +395,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#edf4f0",
     paddingBottom: 10,
-  },
-  artworkMenu: {
-    width: 18,
-    height: 12,
-    borderTopWidth: 2,
-    borderBottomWidth: 2,
-    borderColor: palette.emerald,
-    marginRight: 10,
+    gap: 10,
   },
   artworkHeaderText: {
     flex: 1,
     color: palette.text,
     fontSize: 12,
-    fontWeight: "800",
-  },
-  artworkHeaderAction: {
-    color: palette.emerald,
-    fontSize: 18,
     fontWeight: "800",
   },
   notificationDot: {
@@ -505,11 +494,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     marginTop: 3,
   },
-  rowChevron: {
-    color: palette.muted,
-    fontSize: 17,
-    fontWeight: "700",
-  },
   searchBar: {
     height: 32,
     borderWidth: 1,
@@ -517,13 +501,9 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     flexDirection: "row",
     alignItems: "center",
+    gap: 7,
     paddingHorizontal: 10,
     marginTop: 14,
-  },
-  searchIcon: {
-    color: palette.muted,
-    fontSize: 13,
-    marginRight: 7,
   },
   searchText: {
     color: "#9aafa8",
@@ -557,11 +537,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff8ed",
     borderRadius: 9,
     padding: 8,
-  },
-  alertMark: {
-    fontWeight: "900",
-    fontSize: 14,
-    marginRight: 7,
+    gap: 7,
   },
   alertText: {
     color: palette.text,
@@ -583,12 +559,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
-  },
-  checkMark: {
-    color: palette.white,
-    fontSize: 27,
-    fontWeight: "500",
-    transform: [{ rotate: "45deg" }],
   },
   checkoutTitle: {
     color: palette.text,
@@ -644,11 +614,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800",
   },
-  payButtonArrow: {
-    color: palette.white,
-    fontSize: 17,
-    fontWeight: "700",
-  },
   eyebrow: {
     fontSize: 11,
     fontWeight: "900",
@@ -699,6 +664,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 12,
     shadowColor: palette.emerald,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.2,
@@ -709,12 +675,6 @@ const styles = StyleSheet.create({
     color: palette.white,
     fontSize: 16,
     fontWeight: "700",
-  },
-  primaryButtonArrow: {
-    color: palette.white,
-    fontSize: 20,
-    fontWeight: "700",
-    marginLeft: 12,
   },
   secondaryAction: {
     alignItems: "center",

@@ -12,11 +12,12 @@ import {
 } from "react-native";
 
 import { RoleGuard } from "@/components/role-guard";
+import { AppIcon, type AppIconName } from "@/components/app-icon";
 import { auth } from "@/Firebase/firebase.init";
 import { clearAuthToken, requestPasswordReset, type UserRole } from "@/lib/auth";
 
 const customerRoles: UserRole[] = ["customer"];
-type Panel = "menu" | "profile" | "settings" | "catalog" | "orders" | null;
+type Panel = "menu" | "profile" | "settings" | "orders" | null;
 
 const palette = {
   background: "#f3fbf7",
@@ -113,7 +114,7 @@ function CustomerDashboard() {
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>{getInitials(name, email)}</Text>
               </View>
-              <Text style={styles.menuChevron}>⌄</Text>
+              <AppIcon name="ChevronDown" size={16} color={palette.muted} />
             </Pressable>
           </View>
 
@@ -134,12 +135,11 @@ function CustomerDashboard() {
 
             <View style={styles.hero}>
               <View style={styles.heroIcon}>
-                <Text style={styles.heroIconText}>+</Text>
+                <AppIcon name="HeartPulse" size={22} color={palette.white} />
               </View>
               <Text style={styles.heroTitle}>Your health, made simpler.</Text>
               <Text style={styles.heroCopy}>
-                Your PharmaCare customer account is ready. Browse medicines and order
-                tracking will be available here when online ordering is connected.
+                Browse available medicines and check out with cash on delivery, bKash, or a card.
               </Text>
             </View>
 
@@ -147,15 +147,18 @@ function CustomerDashboard() {
             <View style={styles.actionGrid}>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setPanel("catalog")}
+                onPress={() => router.push("/shop")}
                 style={({ pressed }) => [styles.actionCard, pressed && styles.pressed]}
               >
                 <View style={[styles.actionIcon, styles.catalogIcon]}>
-                  <Text style={styles.actionIconText}>⌕</Text>
+                  <AppIcon name="Search" size={20} color={palette.emeraldDark} />
                 </View>
                 <Text style={styles.actionTitle}>Browse medicines</Text>
-                <Text style={styles.actionDescription}>Explore the pharmacy catalog</Text>
-                <Text style={styles.actionLink}>Open catalog  →</Text>
+                <Text style={styles.actionDescription}>Search the available pharmacy catalog</Text>
+                <View style={styles.actionLinkRow}>
+                  <Text style={styles.actionLink}>Shop medicines</Text>
+                  <AppIcon name="ArrowRight" size={14} color={palette.emeraldDark} />
+                </View>
               </Pressable>
 
               <Pressable
@@ -164,11 +167,14 @@ function CustomerDashboard() {
                 style={({ pressed }) => [styles.actionCard, pressed && styles.pressed]}
               >
                 <View style={[styles.actionIcon, styles.ordersIcon]}>
-                  <Text style={styles.actionIconText}>≡</Text>
+                  <AppIcon name="ClipboardList" size={19} color={palette.emeraldDark} />
                 </View>
                 <Text style={styles.actionTitle}>Order history</Text>
                 <Text style={styles.actionDescription}>View your past and current orders</Text>
-                <Text style={styles.actionLink}>View orders  →</Text>
+                <View style={styles.actionLinkRow}>
+                  <Text style={styles.actionLink}>View orders</Text>
+                  <AppIcon name="ArrowRight" size={14} color={palette.emeraldDark} />
+                </View>
               </Pressable>
             </View>
 
@@ -225,8 +231,16 @@ function CustomerDashboard() {
                 </View>
               </View>
               <View style={styles.menuDivider} />
-              <MenuItem label="My profile" icon="○" onPress={() => setPanel("profile")} />
-              <MenuItem label="Settings" icon="⚙" onPress={() => setPanel("settings")} />
+              <MenuItem
+                label="Shop medicines"
+                icon="Search"
+                onPress={() => {
+                  setPanel(null);
+                  router.push("/shop");
+                }}
+              />
+              <MenuItem label="My profile" icon="UserRound" onPress={() => setPanel("profile")} />
+              <MenuItem label="Settings" icon="Settings" onPress={() => setPanel("settings")} />
               <View style={styles.menuDivider} />
               <Pressable
                 accessibilityRole="button"
@@ -237,7 +251,9 @@ function CustomerDashboard() {
                 {isLoggingOut ? (
                   <ActivityIndicator size="small" color={palette.red} />
                 ) : (
-                  <Text style={styles.logoutIcon}>↪</Text>
+                  <View style={styles.menuIconWrap}>
+                    <AppIcon name="LogOut" size={16} color={palette.red} />
+                  </View>
                 )}
                 <Text style={styles.logoutLabel}>
                   {isLoggingOut ? "Logging out..." : "Log out"}
@@ -291,22 +307,19 @@ function CustomerDashboard() {
                 )}
               </Pressable>
             </View>
-          ) : panel === "catalog" || panel === "orders" ? (
+          ) : panel === "orders" ? (
             <View style={styles.dialog}>
               <DialogHeader
-                title={panel === "catalog" ? "Medicine catalog" : "Order history"}
+                title="Order history"
                 onClose={closePanel}
               />
               <View style={styles.emptyStateIcon}>
-                <Text style={styles.emptyStateIconText}>{panel === "catalog" ? "+" : "≡"}</Text>
+                <AppIcon name="ClipboardList" size={24} color={palette.emeraldDark} />
               </View>
-              <Text style={styles.emptyStateTitle}>
-                {panel === "catalog" ? "Catalog coming soon" : "Orders will appear here"}
-              </Text>
+              <Text style={styles.emptyStateTitle}>Orders will appear here</Text>
               <Text style={styles.emptyStateCopy}>
-                {panel === "catalog"
-                  ? "The customer medicine catalog is not connected yet. Please check back soon."
-                  : "Online ordering is not available yet, so there are no customer orders to show."}
+                Your latest order details are available on the confirmation screen after checkout.
+                Full order history is not available yet.
               </Text>
               <Pressable accessibilityRole="button" onPress={closePanel} style={styles.primaryButton}>
                 <Text style={styles.primaryButtonText}>Got it</Text>
@@ -325,7 +338,7 @@ function MenuItem({
   onPress,
 }: {
   label: string;
-  icon: string;
+  icon: AppIconName;
   onPress: () => void;
 }) {
   return (
@@ -334,9 +347,11 @@ function MenuItem({
       onPress={onPress}
       style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}
     >
-      <Text style={styles.menuItemIcon}>{icon}</Text>
+      <View style={styles.menuIconWrap}>
+        <AppIcon name={icon} size={17} color={palette.emeraldDark} />
+      </View>
       <Text style={styles.menuItemLabel}>{label}</Text>
-      <Text style={styles.itemChevron}>›</Text>
+      <AppIcon name="ChevronRight" size={16} color={palette.muted} />
     </Pressable>
   );
 }
@@ -351,7 +366,7 @@ function DialogHeader({ title, onClose }: { title: string; onClose: () => void }
         onPress={onClose}
         style={styles.closeButton}
       >
-        <Text style={styles.closeButtonText}>×</Text>
+        <AppIcon name="X" size={17} color={palette.muted} />
       </Pressable>
     </View>
   );
@@ -422,10 +437,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "800",
   },
-  menuChevron: {
-    color: palette.muted,
-    fontSize: 18,
-  },
   content: {
     paddingHorizontal: 24,
     paddingTop: 34,
@@ -462,12 +473,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(255,255,255,0.17)",
-  },
-  heroIconText: {
-    color: palette.white,
-    fontSize: 26,
-    fontWeight: "500",
-    lineHeight: 30,
   },
   heroTitle: {
     marginTop: 15,
@@ -517,11 +522,6 @@ const styles = StyleSheet.create({
   ordersIcon: {
     backgroundColor: "#eef1ff",
   },
-  actionIconText: {
-    color: palette.emeraldDark,
-    fontSize: 22,
-    fontWeight: "700",
-  },
   actionTitle: {
     marginTop: 15,
     color: palette.text,
@@ -536,10 +536,15 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   actionLink: {
-    marginTop: 13,
     color: palette.emeraldDark,
     fontSize: 12,
     fontWeight: "800",
+  },
+  actionLinkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 13,
   },
   accountCard: {
     marginTop: 18,
@@ -656,27 +661,16 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     paddingHorizontal: 9,
   },
-  menuItemIcon: {
-    width: 22,
-    color: palette.emeraldDark,
-    fontSize: 17,
-    textAlign: "center",
-  },
   menuItemLabel: {
     flex: 1,
     color: palette.text,
     fontSize: 13,
     fontWeight: "600",
   },
-  itemChevron: {
-    color: palette.muted,
-    fontSize: 21,
-  },
-  logoutIcon: {
+  menuIconWrap: {
     width: 22,
-    color: palette.red,
-    fontSize: 17,
-    textAlign: "center",
+    alignItems: "center",
+    justifyContent: "center",
   },
   logoutLabel: {
     color: palette.red,
@@ -714,11 +708,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: palette.background,
-  },
-  closeButtonText: {
-    color: palette.muted,
-    fontSize: 24,
-    lineHeight: 27,
   },
   profileSummary: {
     alignItems: "center",
@@ -819,11 +808,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 16,
     backgroundColor: palette.mint,
-  },
-  emptyStateIconText: {
-    color: palette.emeraldDark,
-    fontSize: 24,
-    fontWeight: "700",
   },
   emptyStateTitle: {
     marginTop: 13,
