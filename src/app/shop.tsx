@@ -327,8 +327,13 @@ function CustomerShop() {
   const [reloadCount, setReloadCount] = useState(0);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ProductFilter>("all");
-  const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
-  const { cart, updateQuantity } = useCart();
+  const {
+    cart,
+    wishlist: favorites,
+    persistenceError,
+    toggleWishlist,
+    updateQuantity,
+  } = useCart();
   const [selectedMedicine, setSelectedMedicine] = useState<ShopMedicine | null>(null);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [quickViewTab, setQuickViewTab] = useState<"Details" | "Usage & Dosage" | "Side Effects" | "Reviews">("Details");
@@ -410,15 +415,6 @@ function CustomerShop() {
     ? getMedicineText(selectedMedicine, ["packSize", "packageSize"])
     : null;
   const selectedDetails = selectedMedicine ? getMedicineDetails(selectedMedicine) : [];
-
-  const toggleFavorite = (id: string) => {
-    setFavorites((currentFavorites) => {
-      const nextFavorites = new Set(currentFavorites);
-      if (nextFavorites.has(id)) nextFavorites.delete(id);
-      else nextFavorites.add(id);
-      return nextFavorites;
-    });
-  };
 
   const openMedicine = (medicine: ShopMedicine) => {
     setSelectedImageIndex(0);
@@ -570,7 +566,7 @@ function CustomerShop() {
                         quantity={cart[medicine.id] || 0}
                         isFavorite={favorites.has(medicine.id)}
                         onOpen={() => openMedicine(medicine)}
-                        onToggleFavorite={() => toggleFavorite(medicine.id)}
+                        onToggleFavorite={() => toggleWishlist(medicine.id)}
                         onAdd={() => updateQuantity(medicine.id, 1)}
                         onDecrease={() => updateQuantity(medicine.id, -1)}
                         onIncrease={() => updateQuantity(medicine.id, 1)}
@@ -580,6 +576,12 @@ function CustomerShop() {
                 })}
               </View>
             )}
+
+            {persistenceError ? (
+              <Text accessibilityRole="alert" style={styles.persistenceError}>
+                {persistenceError}
+              </Text>
+            ) : null}
 
             <View style={styles.safetyNote}>
               <AppIcon name="Info" size={15} color={palette.emeraldDark} />
@@ -796,7 +798,7 @@ function CustomerShop() {
                   accessibilityRole="button"
                   accessibilityLabel={favorites.has(selectedMedicine.id) ? "Remove from wishlist" : "Add to wishlist"}
                   accessibilityState={{ selected: favorites.has(selectedMedicine.id) }}
-                  onPress={() => toggleFavorite(selectedMedicine.id)}
+                  onPress={() => toggleWishlist(selectedMedicine.id)}
                   style={[styles.wishlistButton, favorites.has(selectedMedicine.id) && styles.wishlistButtonSelected]}
                 >
                   <View style={styles.wishlistActionContent}>
@@ -955,6 +957,12 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: palette.background,
+  },
+  persistenceError: {
+    marginTop: 12,
+    color: palette.red,
+    fontSize: 12,
+    lineHeight: 18,
   },
   cartTotalRow: {
     flexDirection: "row",

@@ -13,11 +13,12 @@ import {
 
 import { RoleGuard } from "@/components/role-guard";
 import { AppIcon, type AppIconName } from "@/components/app-icon";
+import { useCart } from "@/context/cart-context";
 import { auth } from "@/Firebase/firebase.init";
 import { clearAuthToken, requestPasswordReset, type UserRole } from "@/lib/auth";
 
 const customerRoles: UserRole[] = ["customer"];
-type Panel = "menu" | "profile" | "settings" | "orders" | null;
+type Panel = "menu" | "profile" | "settings" | null;
 
 const palette = {
   background: "#f3fbf7",
@@ -41,6 +42,8 @@ function getInitials(name: string, email: string) {
 
 function CustomerDashboard() {
   const user = auth.currentUser;
+  const { cart } = useCart();
+  const cartCount = Object.values(cart).reduce((total, quantity) => total + quantity, 0);
   const name = user?.displayName?.trim() || "";
   const email = user?.email || "";
   const firstName = name.split(/\s+/)[0] || "there";
@@ -163,7 +166,7 @@ function CustomerDashboard() {
 
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setPanel("orders")}
+                onPress={() => router.push("/customer-orders")}
                 style={({ pressed }) => [styles.actionCard, pressed && styles.pressed]}
               >
                 <View style={[styles.actionIcon, styles.ordersIcon]}>
@@ -173,6 +176,22 @@ function CustomerDashboard() {
                 <Text style={styles.actionDescription}>View your past and current orders</Text>
                 <View style={styles.actionLinkRow}>
                   <Text style={styles.actionLink}>View orders</Text>
+                  <AppIcon name="ArrowRight" size={14} color={palette.emeraldDark} />
+                </View>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push("/customer-wishlist")}
+                style={({ pressed }) => [styles.actionCard, pressed && styles.pressed]}
+              >
+                <View style={[styles.actionIcon, styles.ordersIcon]}>
+                  <AppIcon name="Heart" size={19} color={palette.emeraldDark} />
+                </View>
+                <Text style={styles.actionTitle}>Wishlist products</Text>
+                <Text style={styles.actionDescription}>View and manage your saved medicines</Text>
+                <View style={styles.actionLinkRow}>
+                  <Text style={styles.actionLink}>View wishlist</Text>
                   <AppIcon name="ArrowRight" size={14} color={palette.emeraldDark} />
                 </View>
               </Pressable>
@@ -206,6 +225,36 @@ function CustomerDashboard() {
         </View>
       </ScrollView>
 
+      <View style={styles.bottomNav}>
+        <DashboardTab
+          label="Home"
+          icon="Home"
+          selected
+          onPress={() => router.replace("/customer-dashboard")}
+        />
+        <DashboardTab
+          label="Medicine"
+          icon="Pill"
+          onPress={() => router.push("/shop")}
+        />
+        <DashboardTab
+          label="Cart"
+          icon="ShoppingCart"
+          badge={cartCount}
+          onPress={() => router.push("/checkout")}
+        />
+        <DashboardTab
+          label="Orders"
+          icon="ClipboardList"
+          onPress={() => router.push("/customer-orders")}
+        />
+        <DashboardTab
+          label="Profile"
+          icon="UserRound"
+          onPress={() => setPanel("profile")}
+        />
+      </View>
+
       <Modal
         transparent
         visible={panel !== null}
@@ -237,6 +286,22 @@ function CustomerDashboard() {
                 onPress={() => {
                   setPanel(null);
                   router.push("/shop");
+                }}
+              />
+              <MenuItem
+                label="Order history"
+                icon="ClipboardList"
+                onPress={() => {
+                  setPanel(null);
+                  router.push("/customer-orders");
+                }}
+              />
+              <MenuItem
+                label="Wishlist products"
+                icon="Heart"
+                onPress={() => {
+                  setPanel(null);
+                  router.push("/customer-wishlist");
                 }}
               />
               <MenuItem label="My profile" icon="UserRound" onPress={() => setPanel("profile")} />
@@ -307,28 +372,48 @@ function CustomerDashboard() {
                 )}
               </Pressable>
             </View>
-          ) : panel === "orders" ? (
-            <View style={styles.dialog}>
-              <DialogHeader
-                title="Order history"
-                onClose={closePanel}
-              />
-              <View style={styles.emptyStateIcon}>
-                <AppIcon name="ClipboardList" size={24} color={palette.emeraldDark} />
-              </View>
-              <Text style={styles.emptyStateTitle}>Orders will appear here</Text>
-              <Text style={styles.emptyStateCopy}>
-                Your latest order details are available on the confirmation screen after checkout.
-                Full order history is not available yet.
-              </Text>
-              <Pressable accessibilityRole="button" onPress={closePanel} style={styles.primaryButton}>
-                <Text style={styles.primaryButtonText}>Got it</Text>
-              </Pressable>
-            </View>
           ) : null}
         </View>
       </Modal>
     </SafeAreaView>
+  );
+}
+
+function DashboardTab({
+  label,
+  icon,
+  selected = false,
+  badge = 0,
+  onPress,
+}: {
+  label: string;
+  icon: AppIconName;
+  selected?: boolean;
+  badge?: number;
+  onPress: () => void;
+}) {
+  const color = selected ? palette.emeraldDark : palette.muted;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.bottomNavItem, pressed && styles.pressed]}
+    >
+      <View style={styles.bottomNavIcon}>
+        <AppIcon name={icon} size={20} color={color} />
+        {badge > 0 ? (
+          <View style={styles.bottomNavBadge}>
+            <Text style={styles.bottomNavBadgeText}>{badge > 99 ? "99+" : badge}</Text>
+          </View>
+        ) : null}
+      </View>
+      <Text style={[styles.bottomNavLabel, selected && styles.bottomNavLabelSelected]}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -385,6 +470,54 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: palette.background,
+  },
+  bottomNav: {
+    minHeight: 66,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-around",
+    paddingHorizontal: 8,
+    paddingTop: 7,
+    paddingBottom: 5,
+    backgroundColor: palette.white,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+  },
+  bottomNavItem: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 3,
+    minHeight: 52,
+  },
+  bottomNavIcon: {
+    position: "relative",
+  },
+  bottomNavBadge: {
+    position: "absolute",
+    top: -6,
+    right: -10,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
+    backgroundColor: palette.emerald,
+  },
+  bottomNavBadgeText: {
+    color: palette.white,
+    fontSize: 9,
+    fontWeight: "800",
+  },
+  bottomNavLabel: {
+    color: palette.muted,
+    fontSize: 10,
+    fontWeight: "600",
+  },
+  bottomNavLabelSelected: {
+    color: palette.emeraldDark,
+    fontWeight: "800",
   },
   scrollContent: {
     flexGrow: 1,
@@ -799,29 +932,6 @@ const styles = StyleSheet.create({
   },
   buttonMuted: {
     opacity: 0.7,
-  },
-  emptyStateIcon: {
-    width: 48,
-    height: 48,
-    alignSelf: "center",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 16,
-    backgroundColor: palette.mint,
-  },
-  emptyStateTitle: {
-    marginTop: 13,
-    color: palette.text,
-    fontSize: 15,
-    fontWeight: "800",
-    textAlign: "center",
-  },
-  emptyStateCopy: {
-    marginTop: 7,
-    color: palette.muted,
-    fontSize: 12,
-    lineHeight: 19,
-    textAlign: "center",
   },
   pressed: {
     opacity: 0.75,

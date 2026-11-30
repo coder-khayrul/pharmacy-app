@@ -10,6 +10,27 @@ export type MedicineInventoryItem = {
   name: string;
   currentStock: number;
   reorderLevel: number;
+  expiryDate?: string | null;
+};
+
+export type StaffDashboardOverview = {
+  todayOrders: number;
+  pendingOrders: number;
+  lowStockMedicines: number;
+  expiringMedicines: number;
+};
+
+export type StaffOrder = {
+  id: string;
+  orderNumber: string;
+  status: string;
+  fulfillmentStatus: string;
+  paymentMethod: CheckoutPaymentMethod;
+  paymentStatus: CheckoutOrder["paymentStatus"];
+  customer: { name: string; phone: string };
+  items: Array<{ name: string; quantity: number }>;
+  total: number;
+  createdAt: string;
 };
 
 export type ShopMedicine = {
@@ -19,11 +40,40 @@ export type ShopMedicine = {
   [key: string]: unknown;
 };
 
+export type CustomerCart = Record<string, number>;
+
+export type CustomerState = {
+  cart: CustomerCart;
+  wishlist: string[];
+};
+
 export type CheckoutPaymentMethod = "cash" | "bkash" | "stripe";
 
 export type CheckoutLine = {
   medicineId: string;
   quantity: number;
+};
+
+export type CouponDiscountType = "percentage" | "fixed";
+
+export type CheckoutCouponPreview = {
+  code: string;
+  discountType: CouponDiscountType;
+  value: number;
+  automaticDiscountMinor: number;
+  couponDiscountMinor: number;
+  discountMinor: number;
+  discountSource: "coupon" | "automatic" | "none";
+  totalMinor: number;
+};
+
+export type AdminCoupon = {
+  id: string;
+  code: string;
+  discountType: CouponDiscountType;
+  value: number;
+  active: boolean;
+  createdAt: string;
 };
 
 export type CheckoutPaymentOptions = {
@@ -47,11 +97,14 @@ export type CheckoutOrder = {
   paymentStatus: "due" | "pending" | "paid" | "cancelled" | "failed";
   subtotal?: number;
   discount?: number;
+  couponCode?: string;
+  discountSource?: "coupon" | "automatic" | "none";
   total: number;
   currency: "BDT";
   paymentCurrency: string;
   paymentAmountMinor: number;
   currencyQuote?: CheckoutCurrencyQuote;
+  customer?: { name: string; phone: string; address: string };
   items: Array<{ name: string; quantity: number; unitPrice: number }>;
   createdAt: string;
 };
@@ -101,6 +154,92 @@ export const getShopMedicines = async (): Promise<ShopMedicine[]> => {
   return data.medicines;
 };
 
+const isCustomerCart = (value: unknown): value is CustomerCart =>
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.entries(value).every(([medicineId, quantity]) =>
+    /^[a-f\d]{24}$/i.test(medicineId) &&
+    typeof quantity === "number" &&
+    Number.isInteger(quantity) &&
+    quantity >= 1 &&
+    quantity <= 50);
+
+const isCustomerWishlist = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(
+    (medicineId) => typeof medicineId === "string" && /^[a-f\d]{24}$/i.test(medicineId),
+  );
+
+const isSavedResponse = (value: unknown): value is { saved: true } =>
+  typeof value === "object" &&
+  value !== null &&
+  "saved" in value &&
+  value.saved === true;
+
+const customerStateRequest = async (
+  path: string,
+  idToken: string,
+  body?: Record<string, unknown>,
+): Promise<unknown> => {
+  const url = `${getApiUrl()}/customer/state${path ? `/${path}` : ""}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: body ? "PUT" : "GET",
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        Authorization: `Bearer ${idToken}`,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? ` ${error.message}` : "";
+    throw new Error(`Cannot reach the pharmacy server at ${url}.${detail}`);
+  }
+
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = typeof data === "object" && data !== null &&
+      "message" in data && typeof data.message === "string"
+      ? data.message
+      : "Unable to save or load your customer data.";
+    throw new Error(message);
+  }
+  if (typeof data !== "object" || data === null) {
+    throw new Error("The pharmacy server returned an invalid customer data response.");
+  }
+  return data;
+};
+
+export const getCustomerState = async (idToken: string): Promise<CustomerState> => {
+  const data = await customerStateRequest("", idToken);
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    !("cart" in data) ||
+    !isCustomerCart(data.cart) ||
+    !("wishlist" in data) ||
+    !isCustomerWishlist(data.wishlist)
+  ) {
+    throw new Error("The pharmacy server returned invalid saved cart or wishlist data.");
+  }
+  return { cart: data.cart, wishlist: data.wishlist };
+};
+
+export const saveCustomerCart = async (idToken: string, cart: CustomerCart): Promise<void> => {
+  const data = await customerStateRequest("cart", idToken, { cart });
+  if (!isSavedResponse(data)) {
+    throw new Error("The pharmacy server did not confirm that your cart was saved.");
+  }
+};
+
+export const saveCustomerWishlist = async (idToken: string, wishlist: string[]): Promise<void> => {
+  const data = await customerStateRequest("wishlist", idToken, { wishlist });
+  if (!isSavedResponse(data)) {
+    throw new Error("The pharmacy server did not confirm that your wishlist was saved.");
+  }
+};
+
 export const getMedicines = async (idToken: string): Promise<MedicineInventoryItem[]> => {
   const url = `${getApiUrl()}/medicines`;
   let response: Response;
@@ -125,6 +264,79 @@ export const getMedicines = async (idToken: string): Promise<MedicineInventoryIt
   }
   return data.medicines;
 };
+
+const staffRequest = async <T,>(
+  path: string,
+  idToken: string,
+  method: "GET" | "PATCH" = "GET",
+  body?: Record<string, unknown>,
+): Promise<T> => {
+  const url = `${getApiUrl()}/staff/${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        Authorization: `Bearer ${idToken}`,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? ` ${error.message}` : "";
+    throw new Error(`Cannot reach the pharmacy server at ${url}.${detail}`);
+  }
+  const data = (await response.json().catch(() => ({}))) as T & { message?: string };
+  if (!response.ok) throw new Error(data.message || "Unable to complete this staff action.");
+  return data;
+};
+
+export const getStaffDashboardOverview = (
+  idToken: string,
+  timezoneOffsetMinutes: number,
+) => staffRequest<StaffDashboardOverview>(
+  `overview?timezoneOffsetMinutes=${encodeURIComponent(String(timezoneOffsetMinutes))}`,
+  idToken,
+);
+
+export const getStaffOrders = (
+  idToken: string,
+  { limit = 30, paymentOnly = false }: { limit?: number; paymentOnly?: boolean } = {},
+) => staffRequest<{ orders: StaffOrder[] }>(
+  `orders?limit=${limit}&paymentOnly=${paymentOnly}`,
+  idToken,
+);
+
+export const updateStaffMedicineStock = (
+  idToken: string,
+  medicineId: string,
+  expectedStock: number,
+  currentStock: number,
+) => staffRequest<{ medicine: MedicineInventoryItem }>(
+  `medicines/${encodeURIComponent(medicineId)}/stock`,
+  idToken,
+  "PATCH",
+  { expectedStock, currentStock },
+);
+
+export const updateStaffOrderFulfillment = (
+  idToken: string,
+  orderId: string,
+  fulfillmentStatus: "processing" | "ready" | "completed",
+) => staffRequest<{ order: StaffOrder }>(
+  `orders/${encodeURIComponent(orderId)}/fulfillment`,
+  idToken,
+  "PATCH",
+  { fulfillmentStatus },
+);
+
+export const verifyStaffCashPayment = (idToken: string, orderId: string) =>
+  staffRequest<{ order: StaffOrder }>(
+    `orders/${encodeURIComponent(orderId)}/payment`,
+    idToken,
+    "PATCH",
+    { verifyCashPayment: true },
+  );
 
 const checkoutRequest = async <T,>(
   path: string,
@@ -172,6 +384,7 @@ export const createCheckoutOrder = (
     paymentMethod: CheckoutPaymentMethod;
     customer: { name: string; phone: string; address: string };
     idempotencyKey: string;
+    couponCode?: string;
   },
 ) => checkoutRequest<{
   orderId: string;
@@ -181,6 +394,55 @@ export const createCheckoutOrder = (
   paymentCurrency?: string;
   amountMinor?: number;
 }>("orders", idToken, payload);
+
+export const validateCheckoutCoupon = (
+  idToken: string,
+  payload: { code: string; subtotalMinor: number },
+) => checkoutRequest<CheckoutCouponPreview>("coupons/validate", idToken, payload);
+
+const adminCouponRequest = async <T,>(
+  path: string,
+  idToken: string,
+  method: "GET" | "POST" | "PATCH",
+  body?: Record<string, unknown>,
+): Promise<T> => {
+  const url = `${getApiUrl()}/admin/coupons${path ? `/${path}` : ""}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        Authorization: `Bearer ${idToken}`,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? ` ${error.message}` : "";
+    throw new Error(`Cannot reach the pharmacy server at ${url}.${detail}`);
+  }
+  const data = (await response.json().catch(() => ({}))) as T & { message?: string };
+  if (!response.ok) {
+    throw new Error(data.message || "Unable to manage coupons.");
+  }
+  return data;
+};
+
+export const getAdminCoupons = (idToken: string) =>
+  adminCouponRequest<{ coupons: AdminCoupon[] }>("", idToken, "GET");
+
+export const createAdminCoupon = (
+  idToken: string,
+  payload: { code: string; discountType: CouponDiscountType; value: string },
+) => adminCouponRequest<{ coupon: AdminCoupon }>("", idToken, "POST", payload);
+
+export const setAdminCouponActive = (idToken: string, couponId: string, active: boolean) =>
+  adminCouponRequest<{ coupon: AdminCoupon }>(
+    `${encodeURIComponent(couponId)}/active`,
+    idToken,
+    "PATCH",
+    { active },
+  );
 
 export const confirmUsdCheckout = (idToken: string, orderId: string) =>
   checkoutRequest<{ orderId: string; checkoutUrl: string; paymentCurrency: string; amountMinor: number }>(
@@ -198,3 +460,6 @@ export const cancelCheckoutOrder = (idToken: string, orderId: string) =>
 
 export const getCheckoutOrder = (idToken: string, orderId: string) =>
   checkoutRequest<{ order: CheckoutOrder }>(`orders/${encodeURIComponent(orderId)}`, idToken);
+
+export const getCheckoutOrders = (idToken: string, page = 0) =>
+  checkoutRequest<{ orders: CheckoutOrder[]; hasMore: boolean }>(`orders?page=${page}`, idToken);

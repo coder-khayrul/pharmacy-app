@@ -23,6 +23,8 @@ import {
   CheckoutRequestError,
   getCheckoutPaymentOptions,
   getShopMedicines,
+  validateCheckoutCoupon,
+  type CheckoutCouponPreview,
   type CheckoutCurrencyQuote,
   type CheckoutPaymentMethod,
   type CheckoutPaymentOptions,
@@ -31,6 +33,7 @@ import {
 import type { UserRole } from "@/lib/auth";
 
 const customerRoles: UserRole[] = ["customer"];
+const maxCartQuantity = 50;
 const createCheckoutKey = () =>
   `checkout-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
 const palette = {
@@ -55,7 +58,7 @@ const getPrice = (medicine: ShopMedicine) => {
 };
 
 function CustomerCheckout() {
-  const { cart, clearCart } = useCart();
+  const { cart, clearCart, updateQuantity } = useCart();
   const user = auth.currentUser;
   const [medicines, setMedicines] = useState<ShopMedicine[]>([]);
   const [paymentOptions, setPaymentOptions] = useState<CheckoutPaymentOptions | null>(null);
@@ -70,6 +73,11 @@ function CustomerCheckout() {
   const [name, setName] = useState(user?.displayName || "");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
+  const [couponCode, setCouponCode] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<CheckoutCouponPreview | null>(null);
+  const [couponMessage, setCouponMessage] = useState("");
+  const [couponMessageIsError, setCouponMessageIsError] = useState(false);
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
   const cartFingerprint = JSON.stringify(cart);
 
   useEffect(() => {
@@ -99,21 +107,66 @@ function CustomerCheckout() {
     .filter(([, quantity]) => quantity > 0)
     .map(([medicineId, quantity]) => {
       const medicine = medicines.find((item) => item.id === medicineId);
-      return medicine ? { medicine, quantity, unitPrice: getPrice(medicine) } : null;
+      return {
+        medicineId,
+        medicine: medicine || null,
+        quantity,
+        unitPrice: medicine ? getPrice(medicine) : null,
+      };
     }), [cart, medicines]);
   const subtotalMinor = items.reduce(
-    (total, item) => total + (item && item.unitPrice !== null
+    (total, item) => total + (item.medicine && item.unitPrice !== null
       ? Math.round(item.unitPrice * 100) * item.quantity
       : 0),
     0,
   );
   const subtotal = subtotalMinor / 100;
-  const discountMinor = subtotalMinor >= 10000 ? Math.round(subtotalMinor / 5) : 0;
+  const automaticDiscountMinor = subtotalMinor >= 10000 ? Math.round(subtotalMinor / 5) : 0;
+  const couponDiscountMinor = appliedCoupon?.couponDiscountMinor || 0;
+  const discountMinor = Math.max(automaticDiscountMinor, couponDiscountMinor);
   const discount = discountMinor / 100;
   const checkoutTotal = (subtotalMinor - discountMinor) / 100;
   const hasInvalidItem = items.length === 0 || items.some(
-    (item) => !item || !item.medicine.inStock || item.unitPrice === null,
+    (item) => !item.medicine || !item.medicine.inStock || item.unitPrice === null,
   );
+  const applyCoupon = async () => {
+    if (!user || validatingCoupon) return;
+    if (subtotalMinor < 1 || items.length === 0) {
+      setCouponMessage("Add medicines to your cart before applying a coupon.");
+      setCouponMessageIsError(true);
+      return;
+    }
+    if (!couponCode.trim()) {
+      setCouponMessage("Enter a coupon code.");
+      setCouponMessageIsError(true);
+      return;
+    }
+    setValidatingCoupon(true);
+    setCouponMessage("");
+    setCouponMessageIsError(false);
+    try {
+      const preview = await validateCheckoutCoupon(await user.getIdToken(), {
+        code: couponCode,
+        subtotalMinor,
+      });
+      setAppliedCoupon(preview);
+      setCouponCode(preview.code);
+      setIdempotencyKey(createCheckoutKey());
+      setCouponMessage(preview.discountSource === "coupon"
+        ? "Coupon applied."
+        : preview.discountSource === "automatic"
+          ? "Coupon is valid, but the automatic 20% offer gives you an equal or bigger discount."
+          : "Coupon is valid.");
+    } catch (couponError) {
+      setAppliedCoupon(null);
+      setCouponMessage(couponError instanceof Error
+        ? couponError.message
+        : "Unable to validate this coupon.");
+      setCouponMessageIsError(true);
+    } finally {
+      setValidatingCoupon(false);
+    }
+  };
   const submitOrder = async () => {
     if (!user || submitting) return;
     setError("");
@@ -123,6 +176,10 @@ function CustomerCheckout() {
     }
     if (hasInvalidItem) {
       setError("A cart item is unavailable or has no valid price. Update your cart before placing the order.");
+      return;
+    }
+    if (checkoutTotal === 0 && paymentMethod !== "cash") {
+      setError("This coupon covers your full cart. Select cash on delivery to place the order without online payment.");
       return;
     }
     if (paymentMethod === "bkash" && !paymentOptions?.bkash) {
@@ -138,12 +195,14 @@ function CustomerCheckout() {
     try {
       const idToken = await user.getIdToken();
       const result = await createCheckoutOrder(idToken, {
-        items: items.flatMap((item) => item
-          ? [{ medicineId: item.medicine.id, quantity: item.quantity }]
-          : []),
+        items: items.map((item) => ({
+          medicineId: item.medicineId,
+          quantity: item.quantity,
+        })),
         paymentMethod,
         customer: { name: name.trim(), phone: phone.trim(), address: address.trim() },
         idempotencyKey,
+        ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
       });
       if (paymentMethod === "cash") {
         clearCart();
@@ -280,27 +339,104 @@ function CustomerCheckout() {
               <View style={styles.card}>
                 {items.map((item, index) => (
                   <View
-                    key={item?.medicine.id || `missing-${index}`}
+                    key={item.medicineId || `missing-${index}`}
                     style={[styles.orderRow, index > 0 && styles.dividedRow]}
                   >
                     <View style={styles.orderCopy}>
-                      <Text style={styles.itemName}>{item?.medicine.name || "Unavailable medicine"}</Text>
-                      <Text style={styles.mutedText}>
-                        Qty {item?.quantity ?? 0} · {item?.medicine.inStock ? "In stock" : "Out of stock"}
-                      </Text>
+                      <Text style={styles.itemName}>{item.medicine?.name || "Unavailable medicine"}</Text>
+                      <View style={styles.orderMeta}>
+                        <CartQuantityControl
+                          quantity={item.quantity}
+                          disabled={Boolean(currencyQuote) || submitting || checkoutStarted || validatingCoupon}
+                          increaseDisabled={
+                            !item.medicine || !item.medicine.inStock || item.quantity >= maxCartQuantity
+                          }
+                          onDecrease={() => {
+                            updateQuantity(item.medicineId, -1);
+                            if (appliedCoupon) {
+                              setAppliedCoupon(null);
+                              setCouponMessage("Your cart changed. Apply the coupon again.");
+                              setCouponMessageIsError(false);
+                            }
+                            setError("");
+                          }}
+                          onIncrease={() => {
+                            updateQuantity(item.medicineId, 1);
+                            if (appliedCoupon) {
+                              setAppliedCoupon(null);
+                              setCouponMessage("Your cart changed. Apply the coupon again.");
+                              setCouponMessageIsError(false);
+                            }
+                            setError("");
+                          }}
+                        />
+                        <Text style={styles.stockStatus}>
+                          {item.medicine?.inStock ? "In stock" : "Out of stock"}
+                        </Text>
+                      </View>
                     </View>
                     <Text style={styles.itemPrice}>
-                      {item?.unitPrice === null || !item ? "Price unavailable" : `৳ ${(item.unitPrice * item.quantity).toFixed(2)}`}
+                      {item.unitPrice === null || !item.medicine
+                        ? "Price unavailable"
+                        : `৳ ${(item.unitPrice * item.quantity).toFixed(2)}`}
                     </Text>
                   </View>
                 ))}
+                <View style={[styles.couponForm, styles.dividedRow]}>
+                  <Text style={styles.couponTitle}>Coupon code</Text>
+                  <View style={styles.couponInputRow}>
+                    <TextInput
+                      accessibilityLabel="Coupon code"
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      editable={!currencyQuote && !checkoutStarted}
+                      placeholder="Enter code"
+                      placeholderTextColor={palette.muted}
+                      value={couponCode}
+                      onChangeText={(value) => {
+                        setCouponCode(value.toUpperCase());
+                        setAppliedCoupon(null);
+                        setIdempotencyKey(createCheckoutKey());
+                        setCouponMessage("");
+                        setCouponMessageIsError(false);
+                      }}
+                      style={styles.couponInput}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={validatingCoupon || submitting || checkoutStarted || Boolean(currencyQuote)}
+                      onPress={() => void applyCoupon()}
+                      style={[
+                        styles.couponButton,
+                        (validatingCoupon || submitting || checkoutStarted || Boolean(currencyQuote)) &&
+                          styles.buttonDisabled,
+                      ]}
+                    >
+                      {validatingCoupon
+                        ? <ActivityIndicator size="small" color={palette.white} />
+                        : <Text style={styles.couponButtonText}>Apply</Text>}
+                    </Pressable>
+                  </View>
+                  {couponMessage ? (
+                    <Text style={[
+                      styles.couponMessage,
+                      couponMessageIsError && styles.couponMessageError,
+                    ]}>
+                      {couponMessage}
+                    </Text>
+                  ) : null}
+                </View>
                 <View style={[styles.totalRow, styles.dividedRow]}>
                   <Text style={styles.totalLabel}>Subtotal</Text>
                   <Text style={styles.totalValue}>৳ {subtotal.toFixed(2)}</Text>
                 </View>
                 {discountMinor > 0 ? (
                   <View style={styles.totalRow}>
-                    <Text style={styles.promoText}>20% offer discount</Text>
+                    <Text style={styles.promoText}>
+                      {appliedCoupon && couponDiscountMinor > automaticDiscountMinor
+                        ? `Coupon ${appliedCoupon.code}`
+                        : "20% offer discount"}
+                    </Text>
                     <Text style={styles.promoText}>−৳ {discount.toFixed(2)}</Text>
                   </View>
                 ) : null}
@@ -309,8 +445,10 @@ function CustomerCheckout() {
                   <Text style={styles.totalValue}>৳ {checkoutTotal.toFixed(2)}</Text>
                 </View>
                 <Text style={styles.promoNote}>
-                  {discountMinor > 0
-                    ? "20% discount applied to your cart."
+                  {appliedCoupon && couponDiscountMinor > automaticDiscountMinor
+                    ? `Coupon ${appliedCoupon.code} applied. Discounts do not stack.`
+                    : automaticDiscountMinor > 0
+                      ? "20% discount applied. Coupon discounts do not stack with this offer."
                     : "Offer: get 20% off your whole cart when your subtotal reaches ৳100."}
                 </Text>
               </View>
@@ -330,9 +468,13 @@ function CustomerCheckout() {
               />
               <PaymentChoice
                 title="bKash"
-                subtitle={paymentOptions?.bkash ? "Secure bKash sandbox checkout" : "Set up bKash sandbox credentials"}
+                subtitle={checkoutTotal === 0
+                  ? "Not needed for a fully discounted cart"
+                  : paymentOptions?.bkash
+                    ? "Secure bKash sandbox checkout"
+                    : "Set up bKash sandbox credentials"}
                 selected={paymentMethod === "bkash"}
-                disabled={!paymentOptions?.bkash || Boolean(currencyQuote)}
+                disabled={!paymentOptions?.bkash || Boolean(currencyQuote) || checkoutTotal === 0}
                 onPress={() => {
                   setPaymentMethod("bkash");
                   setIdempotencyKey(createCheckoutKey());
@@ -340,13 +482,15 @@ function CustomerCheckout() {
               />
               <PaymentChoice
                 title="Card with Stripe"
-                subtitle={paymentOptions?.stripe
-                  ? paymentOptions.stripeUsdFallback
-                    ? "Stripe hosted checkout · BDT first, with a reviewed USD fallback if needed"
-                    : "Stripe hosted checkout · BDT currency"
-                  : "Set up Stripe keys, webhook secret, and public API URL"}
+                subtitle={checkoutTotal === 0
+                  ? "Not needed for a fully discounted cart"
+                  : paymentOptions?.stripe
+                    ? paymentOptions.stripeUsdFallback
+                      ? "Stripe hosted checkout · BDT first, with a reviewed USD fallback if needed"
+                      : "Stripe hosted checkout · BDT currency"
+                    : "Set up Stripe keys, webhook secret, and public API URL"}
                 selected={paymentMethod === "stripe"}
-                disabled={!paymentOptions?.stripe || Boolean(currencyQuote)}
+                disabled={!paymentOptions?.stripe || Boolean(currencyQuote) || checkoutTotal === 0}
                 onPress={() => {
                   setPaymentMethod("stripe");
                   setIdempotencyKey(createCheckoutKey());
@@ -398,11 +542,15 @@ function CustomerCheckout() {
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             {!currencyQuote ? <Pressable
               accessibilityRole="button"
-              disabled={loading || submitting || checkoutStarted || hasInvalidItem || items.length === 0}
+              disabled={
+                loading || submitting || validatingCoupon || checkoutStarted ||
+                hasInvalidItem || items.length === 0
+              }
               onPress={() => void submitOrder()}
               style={[
                 styles.submitButton,
-                (loading || submitting || checkoutStarted || hasInvalidItem || items.length === 0) && styles.buttonDisabled,
+                (loading || submitting || validatingCoupon || checkoutStarted ||
+                  hasInvalidItem || items.length === 0) && styles.buttonDisabled,
               ]}
             >
               {submitting ? <ActivityIndicator color={palette.white} /> : (
@@ -430,6 +578,50 @@ function CustomerCheckout() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function CartQuantityControl({
+  quantity,
+  disabled,
+  increaseDisabled,
+  onDecrease,
+  onIncrease,
+}: {
+  quantity: number;
+  disabled: boolean;
+  increaseDisabled: boolean;
+  onDecrease: () => void;
+  onIncrease: () => void;
+}) {
+  return (
+    <View style={styles.quantityControl}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Decrease quantity"
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={onDecrease}
+        style={[styles.quantityButton, disabled && styles.quantityButtonDisabled]}
+      >
+        <AppIcon name="Minus" size={13} color={palette.emeraldDark} />
+      </Pressable>
+      <Text style={styles.quantityValue}>{quantity}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Increase quantity"
+        accessibilityState={{ disabled: disabled || increaseDisabled }}
+        disabled={disabled || increaseDisabled}
+        onPress={onIncrease}
+        style={[
+          styles.quantityButton,
+          styles.quantityAddButton,
+          (disabled || increaseDisabled) && styles.quantityButtonDisabled,
+        ]}
+      >
+        <AppIcon name="Plus" size={13} color={palette.white} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -495,14 +687,67 @@ const styles = StyleSheet.create({
   orderRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 10 },
   dividedRow: { borderTopWidth: 1, borderTopColor: palette.border },
   orderCopy: { flex: 1 },
+  orderMeta: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 7 },
+  stockStatus: { color: palette.muted, fontSize: 11 },
   itemName: { color: palette.text, fontSize: 13, fontWeight: "700" },
   itemPrice: { color: palette.text, fontSize: 12, fontWeight: "700" },
+  quantityControl: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 9,
+    padding: 3,
+    backgroundColor: palette.mint,
+  },
+  quantityButton: {
+    width: 27,
+    height: 27,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 7,
+    backgroundColor: palette.white,
+  },
+  quantityAddButton: { backgroundColor: palette.emeraldDark },
+  quantityButtonDisabled: { opacity: 0.45 },
+  quantityValue: {
+    minWidth: 18,
+    color: palette.text,
+    fontSize: 12,
+    fontWeight: "800",
+    textAlign: "center",
+  },
   mutedText: { marginTop: 4, color: palette.muted, fontSize: 12 },
   totalRow: { flexDirection: "row", justifyContent: "space-between", paddingTop: 13, marginTop: 3 },
   totalLabel: { color: palette.text, fontSize: 14, fontWeight: "800" },
   totalValue: { color: palette.emeraldDark, fontSize: 16, fontWeight: "800" },
   promoText: { color: palette.emeraldDark, fontSize: 13, fontWeight: "700" },
   promoNote: { marginTop: 10, color: palette.muted, fontSize: 12, lineHeight: 18 },
+  couponForm: { paddingTop: 13, marginTop: 3 },
+  couponTitle: { color: palette.text, fontSize: 12, fontWeight: "800", marginBottom: 8 },
+  couponInputRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  couponInput: {
+    flex: 1,
+    minHeight: 42,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 9,
+    paddingHorizontal: 11,
+    color: palette.text,
+    fontSize: 13,
+    backgroundColor: "#fbfefc",
+  },
+  couponButton: {
+    minWidth: 72,
+    minHeight: 42,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    backgroundColor: palette.emeraldDark,
+  },
+  couponButtonText: { color: palette.white, fontSize: 12, fontWeight: "800" },
+  couponMessage: { marginTop: 7, color: palette.emeraldDark, fontSize: 11, lineHeight: 16 },
+  couponMessageError: { color: palette.red },
   paymentMethods: { gap: 9 },
   quoteCard: { marginTop: 16, borderWidth: 1, borderColor: palette.emerald, borderRadius: 12, padding: 15, backgroundColor: palette.mint },
   quoteTitle: { color: palette.text, fontSize: 15, fontWeight: "800" },
