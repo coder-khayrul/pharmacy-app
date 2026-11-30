@@ -43,9 +43,11 @@ Use the payment provider's sandbox credentials and test accounts/cards only. Str
 
 ### Account roles and admin test registration
 
-Public signup always creates a **customer** account. Pharmacy staff and admin access is assigned only by the API from the server-side `STAFF_EMAILS` and `ADMIN_EMAILS` comma-separated allowlists; the app never accepts a role from the signup form. Add the exact email address to the desired allowlist in `server/.env` **before** registering, restart the API, then use the normal verified signup flow. For example, put a dedicated test address in `ADMIN_EMAILS`, register it through the app, and log in to open the admin dashboard. Keep these allowlists server-only; after restarting the API, removing an address revokes its elevated API access.
+Public signup never accepts a role from the signup form. Admin access remains controlled by the server-only `ADMIN_EMAILS` allowlist. Staff can be configured through `STAFF_EMAILS` or assigned and disabled from the admin dashboard; dashboard-managed assignments are persisted in MongoDB's `staffMembers` collection. A staff member must sign in or register with that same verified email address. An admin can also disable a staff address that was originally configured in `STAFF_EMAILS`.
 
-Admin and staff roles are stored as Firebase custom claims and checked against the current server allowlists. The frontend checks the role before showing the matching dashboard, and the API checks it independently before serving staff/admin inventory data. Accounts without a recognized role are treated as customers.
+The API resolves staff access from the current database assignment and applies admin authorization independently of the frontend. The `users` collection profile is synchronized with the currently resolved role; Firebase remains responsible for passwords and authentication. Accounts without a recognized role are treated as customers.
+
+The admin dashboard reads medicine, staff, order, and paid-sales totals from MongoDB. Admins can add/edit or hide catalog medicines, adjust inventory, process orders, verify cash payments, manage staff access and coupons, and review 7- or 30-day order and sales reports. Medicine creation and stock changes are validated on the server; inventory changes also check the previously observed stock to avoid overwriting concurrent orders.
 
 2. Start the app
 

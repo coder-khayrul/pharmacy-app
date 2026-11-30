@@ -20,6 +20,42 @@ export type StaffDashboardOverview = {
   expiringMedicines: number;
 };
 
+export type AdminDashboardOverview = {
+  totalMedicines: number;
+  staffMembers: number;
+  todayOrders: number;
+  todaySales: number;
+  lowStockMedicines: number;
+  expiringMedicines: number;
+  recentOrders: StaffOrder[];
+};
+
+export type AdminMedicine = MedicineInventoryItem & {
+  price: number | null;
+  active: boolean;
+};
+
+export type AdminStaffMember = {
+  id: string;
+  email: string;
+  name: string;
+  active: boolean;
+  source: "managed" | "configuration";
+};
+
+export type AdminReport = {
+  days: number;
+  totalOrders: number;
+  paidOrders: number;
+  totalSales: number;
+  dailyTotals: Array<{
+    date: string;
+    orders: number;
+    paidOrders: number;
+    sales: number;
+  }>;
+};
+
 export type StaffOrder = {
   id: string;
   orderNumber: string;
@@ -290,6 +326,122 @@ const staffRequest = async <T,>(
   if (!response.ok) throw new Error(data.message || "Unable to complete this staff action.");
   return data;
 };
+
+const adminRequest = async <T,>(
+  path: string,
+  idToken: string,
+  method: "GET" | "POST" | "PATCH" = "GET",
+  body?: Record<string, unknown>,
+): Promise<T> => {
+  const url = `${getApiUrl()}/admin/${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        Authorization: `Bearer ${idToken}`,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? ` ${error.message}` : "";
+    throw new Error(`Cannot reach the pharmacy server at ${url}.${detail}`);
+  }
+  const data = (await response.json().catch(() => ({}))) as T & { message?: string };
+  if (!response.ok) throw new Error(data.message || "Unable to complete this admin action.");
+  return data;
+};
+
+export const getAdminDashboardOverview = (
+  idToken: string,
+  timezoneOffsetMinutes: number,
+) => adminRequest<AdminDashboardOverview>(
+  `overview?timezoneOffsetMinutes=${encodeURIComponent(String(timezoneOffsetMinutes))}`,
+  idToken,
+);
+
+export const getAdminOrders = (
+  idToken: string,
+  { limit = 50, paymentOnly = false }: { limit?: number; paymentOnly?: boolean } = {},
+) => adminRequest<{ orders: StaffOrder[] }>(
+  `orders?limit=${limit}&paymentOnly=${paymentOnly}`,
+  idToken,
+);
+
+export const getAdminReport = (
+  idToken: string,
+  days = 7,
+  timezoneOffsetMinutes = 0,
+) => adminRequest<AdminReport>(
+  `reports?days=${encodeURIComponent(String(days))}&timezoneOffsetMinutes=${encodeURIComponent(String(timezoneOffsetMinutes))}`,
+  idToken,
+);
+
+export const getAdminMedicines = (idToken: string) =>
+  adminRequest<{ medicines: AdminMedicine[] }>("medicines", idToken);
+
+export const createAdminMedicine = (
+  idToken: string,
+  medicine: {
+    name: string;
+    price: number;
+    currentStock: number;
+    reorderLevel: number;
+    expiryDate: string | null;
+  },
+) => adminRequest<{ medicine: AdminMedicine }>("medicines", idToken, "POST", medicine);
+
+export const updateAdminMedicine = (
+  idToken: string,
+  medicineId: string,
+  medicine: {
+    name: string;
+    price: number;
+    reorderLevel: number;
+    expiryDate: string | null;
+  },
+) => adminRequest<{ medicine: AdminMedicine }>(
+  `medicines/${encodeURIComponent(medicineId)}`,
+  idToken,
+  "PATCH",
+  medicine,
+);
+
+export const setAdminMedicineActive = (
+  idToken: string,
+  medicineId: string,
+  active: boolean,
+) => adminRequest<{ medicine: AdminMedicine }>(
+  `medicines/${encodeURIComponent(medicineId)}/active`,
+  idToken,
+  "PATCH",
+  { active },
+);
+
+export const getAdminStaff = (idToken: string) =>
+  adminRequest<{ staffMembers: AdminStaffMember[] }>("staff", idToken);
+
+export const createAdminStaffMember = (
+  idToken: string,
+  staffMember: { email: string; name: string },
+) => adminRequest<{ staffMember: AdminStaffMember }>(
+  "staff",
+  idToken,
+  "POST",
+  staffMember,
+);
+
+export const setAdminStaffActive = (
+  idToken: string,
+  email: string,
+  active: boolean,
+) => adminRequest<{ staffMember: AdminStaffMember }>(
+  `staff/${encodeURIComponent(email)}/active`,
+  idToken,
+  "PATCH",
+  { active },
+);
 
 export const getStaffDashboardOverview = (
   idToken: string,
