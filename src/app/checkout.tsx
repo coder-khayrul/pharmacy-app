@@ -101,10 +101,16 @@ function CustomerCheckout() {
       const medicine = medicines.find((item) => item.id === medicineId);
       return medicine ? { medicine, quantity, unitPrice: getPrice(medicine) } : null;
     }), [cart, medicines]);
-  const subtotal = items.reduce(
-    (total, item) => total + (item?.unitPrice ?? 0) * (item?.quantity ?? 0),
+  const subtotalMinor = items.reduce(
+    (total, item) => total + (item && item.unitPrice !== null
+      ? Math.round(item.unitPrice * 100) * item.quantity
+      : 0),
     0,
   );
+  const subtotal = subtotalMinor / 100;
+  const discountMinor = subtotalMinor >= 10000 ? Math.round(subtotalMinor / 5) : 0;
+  const discount = discountMinor / 100;
+  const checkoutTotal = (subtotalMinor - discountMinor) / 100;
   const hasInvalidItem = items.length === 0 || items.some(
     (item) => !item || !item.medicine.inStock || item.unitPrice === null,
   );
@@ -289,9 +295,24 @@ function CustomerCheckout() {
                   </View>
                 ))}
                 <View style={[styles.totalRow, styles.dividedRow]}>
-                  <Text style={styles.totalLabel}>Total</Text>
+                  <Text style={styles.totalLabel}>Subtotal</Text>
                   <Text style={styles.totalValue}>৳ {subtotal.toFixed(2)}</Text>
                 </View>
+                {discountMinor > 0 ? (
+                  <View style={styles.totalRow}>
+                    <Text style={styles.promoText}>20% offer discount</Text>
+                    <Text style={styles.promoText}>−৳ {discount.toFixed(2)}</Text>
+                  </View>
+                ) : null}
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>Total</Text>
+                  <Text style={styles.totalValue}>৳ {checkoutTotal.toFixed(2)}</Text>
+                </View>
+                <Text style={styles.promoNote}>
+                  {discountMinor > 0
+                    ? "20% discount applied to your cart."
+                    : "Offer: get 20% off your whole cart when your subtotal reaches ৳100."}
+                </Text>
               </View>
             )}
 
@@ -332,6 +353,11 @@ function CustomerCheckout() {
                 }}
               />
             </View>
+            {paymentMethod === "stripe" ? (
+              <Text style={styles.promoNote}>
+                Stripe card payments require a payable total of about ৳65 after discounts. The exact minimum can vary with exchange rates.
+              </Text>
+            ) : null}
 
             {currencyQuote ? (
               <View style={styles.quoteCard}>
@@ -475,6 +501,8 @@ const styles = StyleSheet.create({
   totalRow: { flexDirection: "row", justifyContent: "space-between", paddingTop: 13, marginTop: 3 },
   totalLabel: { color: palette.text, fontSize: 14, fontWeight: "800" },
   totalValue: { color: palette.emeraldDark, fontSize: 16, fontWeight: "800" },
+  promoText: { color: palette.emeraldDark, fontSize: 13, fontWeight: "700" },
+  promoNote: { marginTop: 10, color: palette.muted, fontSize: 12, lineHeight: 18 },
   paymentMethods: { gap: 9 },
   quoteCard: { marginTop: 16, borderWidth: 1, borderColor: palette.emerald, borderRadius: 12, padding: 15, backgroundColor: palette.mint },
   quoteTitle: { color: palette.text, fontSize: 15, fontWeight: "800" },

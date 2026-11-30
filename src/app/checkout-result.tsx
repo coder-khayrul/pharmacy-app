@@ -81,6 +81,12 @@ function OrderResult() {
                 <Text style={styles.detail}>Payment: {order.paymentMethod === "bkash" ? "bKash" : order.paymentMethod === "stripe" ? "Stripe" : "Cash on delivery"}</Text>
                 <Text style={styles.detail}>Payment status: {order.paymentStatus}</Text>
                 <Text style={styles.detail}>Fulfillment: {order.fulfillmentStatus}</Text>
+                {order.subtotal !== undefined ? (
+                  <Text style={styles.detail}>Subtotal: ৳ {order.subtotal.toFixed(2)}</Text>
+                ) : null}
+                {order.discount ? (
+                  <Text style={styles.detail}>20% discount: −৳ {order.discount.toFixed(2)}</Text>
+                ) : null}
                 <Text style={styles.total}>৳ {order.total.toFixed(2)}</Text>
                 {order.paymentCurrency !== "bdt" ? (
                   <Text style={styles.detail}>

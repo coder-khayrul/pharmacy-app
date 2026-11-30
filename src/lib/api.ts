@@ -1,17 +1,8 @@
-import Constants from "expo-constants";
-import { Platform } from "react-native";
+const defaultApiUrl = "https://pharmacy-server-chi.vercel.app/api";
 
 export const getApiUrl = () => {
   const configuredUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (configuredUrl) return configuredUrl.replace(/\/$/, "");
-
-  if (Platform.OS === "web") {
-    const host = typeof window !== "undefined" ? window.location.hostname : "localhost";
-    return `http://${host}:4000/api`;
-  }
-
-  const expoHost = Constants.expoConfig?.hostUri?.split(":")[0];
-  return `http://${expoHost || "localhost"}:4000/api`;
+  return configuredUrl ? configuredUrl.replace(/\/$/, "") : defaultApiUrl;
 };
 
 export type MedicineInventoryItem = {
@@ -54,6 +45,8 @@ export type CheckoutOrder = {
   fulfillmentStatus: string;
   paymentMethod: CheckoutPaymentMethod;
   paymentStatus: "due" | "pending" | "paid" | "cancelled" | "failed";
+  subtotal?: number;
+  discount?: number;
   total: number;
   currency: "BDT";
   paymentCurrency: string;
