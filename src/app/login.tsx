@@ -14,20 +14,8 @@ import {
 } from "react-native";
 
 import { FormToast, PasswordField } from "@/components/auth-ui";
+import { AppPalette as palette } from "@/constants/theme";
 import { authenticate, requestPasswordReset } from "@/lib/auth";
-
-const palette = {
-  emerald: "#10a06d",
-  emeraldDark: "#0d7d5d",
-  emeraldSoft: "#eafaf3",
-  greenPastel: "#d6f7e8",
-  white: "#ffffff",
-  text: "#123129",
-  muted: "#5d7d73",
-  border: "#dfeee7",
-  background: "#edfdf8",
-  shadow: "rgba(16, 160, 109, 0.18)",
-};
 
 export default function LoginScreen() {
   const rise = useRef(new Animated.Value(28)).current;

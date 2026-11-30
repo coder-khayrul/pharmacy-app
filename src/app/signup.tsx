@@ -15,19 +15,8 @@ import {
 
   import { FormToast, PasswordField, PasswordRequirements } from "@/components/auth-ui";
   import { AppIcon } from "@/components/app-icon";
+  import { AppPalette as palette } from "@/constants/theme";
   import { completeSignup, requestSignupVerification, verifySignupCode } from "@/lib/auth";
-
-const palette = {
-  emerald: "#10a06d",
-  emeraldDark: "#0d7d5d",
-  emeraldSoft: "#ecfaf4",
-  white: "#ffffff",
-  text: "#123129",
-  muted: "#5d7d73",
-  border: "#dfeee7",
-  background: "#edfdf8",
-  shadow: "rgba(16, 160, 109, 0.18)",
-};
 
 export default function SignupScreen() {
   const rise = useRef(new Animated.Value(26)).current;

@@ -9,15 +9,7 @@ import {
 } from "react-native";
 
 import { AppIcon } from "@/components/app-icon";
-
-const colors = {
-  green: "#0e9d77",
-  greenDark: "#087457",
-  text: "#123129",
-  muted: "#648078",
-  border: "#dfeee7",
-  red: "#c73f49",
-};
+import { AppPalette as colors } from "@/constants/theme";
 
 type PasswordFieldProps = {
   label: string;
@@ -78,7 +70,7 @@ export function PasswordRequirements({ password }: { password: string }) {
       {rules.map((rule) => (
         <View key={rule.label} style={styles.ruleRow}>
           <View style={[styles.ruleIcon, rule.valid ? styles.ruleIconValid : styles.ruleIconInvalid]}>
-            <AppIcon name={rule.valid ? "Check" : "X"} size={11} color={rule.valid ? colors.greenDark : colors.red} />
+            <AppIcon name={rule.valid ? "Check" : "X"} size={11} color={rule.valid ? colors.emeraldDark : colors.red} />
           </View>
           <Text style={[styles.ruleText, rule.valid && styles.ruleTextValid]}>{rule.label}</Text>
         </View>
@@ -126,7 +118,7 @@ export function FormToast({
         <AppIcon
           name={kind === "error" ? "AlertCircle" : kind === "success" ? "CircleCheck" : "Info"}
           size={16}
-          color={kind === "error" ? colors.red : colors.greenDark}
+          color={kind === "error" ? colors.red : colors.emeraldDark}
         />
       </View>
       <Text style={styles.toastMessage}>{message}</Text>
@@ -206,7 +198,7 @@ const styles = StyleSheet.create({
     borderColor: "#edc2c4",
   },
   validText: {
-    color: colors.greenDark,
+    color: colors.emeraldDark,
   },
   invalidText: {
     color: colors.red,
@@ -217,7 +209,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   ruleTextValid: {
-    color: colors.greenDark,
+    color: colors.emeraldDark,
   },
   toast: {
     position: "absolute",

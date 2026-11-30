@@ -1,24 +1,18 @@
 import { Tabs } from "expo-router";
 
 import { AppIcon } from "@/components/app-icon";
-
-const colors = {
-  active: "#087457",
-  inactive: "#668179",
-  background: "#ffffff",
-  border: "#e0eee8",
-};
+import { AppPalette } from "@/constants/theme";
 
 export default function AppTabs() {
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.active,
-        tabBarInactiveTintColor: colors.inactive,
+        tabBarActiveTintColor: AppPalette.emeraldDark,
+        tabBarInactiveTintColor: AppPalette.muted,
         tabBarStyle: {
-          backgroundColor: colors.background,
-          borderTopColor: colors.border,
+          backgroundColor: AppPalette.white,
+          borderTopColor: AppPalette.border,
         },
       }}
     >

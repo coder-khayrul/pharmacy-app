@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { AppPalette } from "@/constants/theme";
 import { auth } from "@/Firebase/firebase.init";
 import { clearAuthToken, getAuthenticatedRole, type UserRole } from "@/lib/auth";
 
@@ -69,7 +70,7 @@ export function RoleGuard({ allowedRoles, render }: RoleGuardProps) {
 
   return (
     <View style={styles.container}>
-      <ActivityIndicator color="#087457" />
+      <ActivityIndicator color={AppPalette.emeraldDark} />
       <Text style={styles.message}>Checking account access...</Text>
     </View>
   );
@@ -81,14 +82,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "#f3fbf7",
+    backgroundColor: AppPalette.background,
   },
   message: {
     marginTop: 12,
-    color: "#123129",
+    color: AppPalette.text,
   },
   error: {
-    color: "#a42d25",
+    color: AppPalette.red,
     textAlign: "center",
   },
   button: {
@@ -96,10 +97,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 16,
     paddingVertical: 11,
-    backgroundColor: "#087457",
+    backgroundColor: AppPalette.emeraldDark,
   },
   buttonText: {
-    color: "#ffffff",
+    color: AppPalette.white,
     fontWeight: "700",
   },
 });

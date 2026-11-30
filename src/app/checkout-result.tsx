@@ -12,6 +12,7 @@ import {
 
 import { AppIcon } from "@/components/app-icon";
 import { RoleGuard } from "@/components/role-guard";
+import { AppPalette } from "@/constants/theme";
 import { useCart } from "@/context/cart-context";
 import { auth } from "@/Firebase/firebase.init";
 import { getCheckoutOrder, type CheckoutOrder } from "@/lib/api";
@@ -62,13 +63,13 @@ function OrderResult() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.card}>
         {loading ? (
-          <ActivityIndicator color="#087457" />
+          <ActivityIndicator color={AppPalette.emeraldDark} />
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
         ) : (
           <>
             <View style={[styles.icon, !isComplete && styles.pendingIcon]}>
-              <AppIcon name={isComplete ? "CircleCheck" : "Clock3"} size={28} color="#087457" />
+              <AppIcon name={isComplete ? "CircleCheck" : "Clock3"} size={28} color={AppPalette.emeraldDark} />
             </View>
             <Text style={styles.title}>
               {isComplete
@@ -172,29 +173,29 @@ export default function CheckoutResultScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, alignItems: "center", justifyContent: "center", padding: 20, backgroundColor: "#f3fbf7" },
+  screen: { flex: 1, alignItems: "center", justifyContent: "center", padding: 20, backgroundColor: AppPalette.background },
   scrollContent: { flexGrow: 1, justifyContent: "center", alignItems: "center", paddingVertical: 20 },
-  card: { width: "100%", maxWidth: 520, alignItems: "center", borderWidth: 1, borderColor: "#e0eee8", borderRadius: 16, padding: 24, backgroundColor: "#ffffff" },
-  icon: { width: 58, height: 58, alignItems: "center", justifyContent: "center", borderRadius: 29, backgroundColor: "#eafaf3" },
-  pendingIcon: { backgroundColor: "#fff5e3" },
-  title: { marginTop: 16, color: "#123129", fontSize: 22, fontWeight: "800", textAlign: "center" },
-  copy: { marginTop: 8, color: "#668179", fontSize: 13, lineHeight: 20, textAlign: "center" },
-  summary: { width: "100%", marginTop: 20, borderTopWidth: 1, borderTopColor: "#e0eee8", paddingTop: 14 },
-  summaryTitle: { marginBottom: 8, color: "#123129", fontSize: 13, fontWeight: "800" },
-  detail: { marginTop: 5, color: "#668179", fontSize: 12 },
-  customerDetails: { marginTop: 12, borderTopWidth: 1, borderTopColor: "#e0eee8", paddingTop: 10 },
-  customerName: { color: "#123129", fontSize: 12, fontWeight: "800" },
-  itemsTitle: { marginTop: 15, marginBottom: 4, color: "#123129", fontSize: 12, fontWeight: "800" },
-  invoiceItem: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, borderBottomWidth: 1, borderBottomColor: "#e0eee8", paddingVertical: 9 },
+  card: { width: "100%", maxWidth: 520, alignItems: "center", borderWidth: 1, borderColor: AppPalette.border, borderRadius: 16, padding: 24, backgroundColor: AppPalette.white },
+  icon: { width: 58, height: 58, alignItems: "center", justifyContent: "center", borderRadius: 29, backgroundColor: AppPalette.emeraldSoft },
+  pendingIcon: { backgroundColor: AppPalette.pending },
+  title: { marginTop: 16, color: AppPalette.text, fontSize: 22, fontWeight: "800", textAlign: "center" },
+  copy: { marginTop: 8, color: AppPalette.muted, fontSize: 13, lineHeight: 20, textAlign: "center" },
+  summary: { width: "100%", marginTop: 20, borderTopWidth: 1, borderTopColor: AppPalette.border, paddingTop: 14 },
+  summaryTitle: { marginBottom: 8, color: AppPalette.text, fontSize: 13, fontWeight: "800" },
+  detail: { marginTop: 5, color: AppPalette.muted, fontSize: 12 },
+  customerDetails: { marginTop: 12, borderTopWidth: 1, borderTopColor: AppPalette.border, paddingTop: 10 },
+  customerName: { color: AppPalette.text, fontSize: 12, fontWeight: "800" },
+  itemsTitle: { marginTop: 15, marginBottom: 4, color: AppPalette.text, fontSize: 12, fontWeight: "800" },
+  invoiceItem: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, borderBottomWidth: 1, borderBottomColor: AppPalette.border, paddingVertical: 9 },
   invoiceItemCopy: { flex: 1 },
-  itemName: { color: "#123129", fontSize: 12, fontWeight: "700" },
-  itemTotal: { color: "#123129", fontSize: 12, fontWeight: "700" },
+  itemName: { color: AppPalette.text, fontSize: 12, fontWeight: "700" },
+  itemTotal: { color: AppPalette.text, fontSize: 12, fontWeight: "700" },
   totalRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 10 },
-  totalLabel: { color: "#123129", fontSize: 14, fontWeight: "800" },
-  total: { marginTop: 10, color: "#087457", fontSize: 17, fontWeight: "800" },
-  button: { minHeight: 46, alignSelf: "stretch", alignItems: "center", justifyContent: "center", marginTop: 20, borderRadius: 9, backgroundColor: "#087457" },
-  buttonText: { color: "#ffffff", fontSize: 13, fontWeight: "800" },
+  totalLabel: { color: AppPalette.text, fontSize: 14, fontWeight: "800" },
+  total: { marginTop: 10, color: AppPalette.emeraldDark, fontSize: 17, fontWeight: "800" },
+  button: { minHeight: 46, alignSelf: "stretch", alignItems: "center", justifyContent: "center", marginTop: 20, borderRadius: 9, backgroundColor: AppPalette.emeraldDark },
+  buttonText: { color: AppPalette.white, fontSize: 13, fontWeight: "800" },
   refreshButton: { paddingVertical: 12 },
-  refreshText: { color: "#087457", fontSize: 13, fontWeight: "700" },
-  error: { color: "#a42d25", fontSize: 13, textAlign: "center" },
+  refreshText: { color: AppPalette.emeraldDark, fontSize: 13, fontWeight: "700" },
+  error: { color: AppPalette.red, fontSize: 13, textAlign: "center" },
 });

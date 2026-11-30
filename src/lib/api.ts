@@ -5,6 +5,69 @@ export const getApiUrl = () => {
   return configuredUrl ? configuredUrl.replace(/\/$/, "") : defaultApiUrl;
 };
 
+export type UserProfileData = {
+  uid: string;
+  role: "customer" | "staff" | "admin";
+  email: string;
+  name: string;
+  phoneNumber: string;
+  gender: string;
+  dateOfBirth: string;
+  address: string;
+  avatarDataUrl: string;
+};
+
+export type UserProfileUpdate = Pick<UserProfileData, "name" | "phoneNumber"> &
+  Partial<Pick<UserProfileData, "gender" | "dateOfBirth" | "address">>;
+
+const userProfileRequest = async <T,>(
+  path: string,
+  idToken: string,
+  method: "GET" | "PUT" | "DELETE",
+  body?: string | UserProfileUpdate,
+  contentType = "application/json",
+): Promise<T> => {
+  const url = `${getApiUrl()}/${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        ...(body !== undefined ? { "Content-Type": contentType } : {}),
+      },
+      ...(body !== undefined
+        ? { body: typeof body === "string" ? body : JSON.stringify(body) }
+        : {}),
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? ` ${error.message}` : "";
+    throw new Error(`Cannot reach the pharmacy server at ${url}.${detail} Check that the API is running and that your device is on the same network.`);
+  }
+
+  const data = (await response.json().catch(() => ({}))) as T & { message?: string };
+  if (!response.ok) throw new Error(data.message || "Unable to update your profile.");
+  return data;
+};
+
+export const getUserProfile = (idToken: string) =>
+  userProfileRequest<{ profile: UserProfileData }>("auth/profile", idToken, "GET");
+
+export const updateUserProfile = (idToken: string, profile: UserProfileUpdate) =>
+  userProfileRequest<{ profile: UserProfileData }>("auth/profile", idToken, "PUT", profile);
+
+export const updateUserAvatar = (idToken: string, base64Jpeg: string) =>
+  userProfileRequest<{ avatarDataUrl: string }>(
+    "auth/profile/avatar",
+    idToken,
+    "PUT",
+    base64Jpeg,
+    "text/plain",
+  );
+
+export const deleteCustomerAccount = (idToken: string) =>
+  userProfileRequest<{ deleted: true }>("auth/me", idToken, "DELETE");
+
 export type MedicineInventoryItem = {
   id: string;
   name: string;

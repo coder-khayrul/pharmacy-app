@@ -13,20 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppIcon } from "@/components/app-icon";
-
-const palette = {
-  emerald: "#0e9d77",
-  emeraldDark: "#087457",
-  emeraldSoft: "#dff8ee",
-  mint: "#bfe9d9",
-  pale: "#f3fcf8",
-  text: "#102f27",
-  muted: "#648078",
-  white: "#ffffff",
-  orange: "#f2a65a",
-  purple: "#8c79c9",
-  shadow: "rgba(14, 157, 119, 0.16)",
-};
+import { AppPalette as palette } from "@/constants/theme";
 
 const slides = [
   {

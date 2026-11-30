@@ -12,6 +12,7 @@ import {
 
 import { AppIcon } from "@/components/app-icon";
 import { RoleGuard } from "@/components/role-guard";
+import { AppPalette as colors } from "@/constants/theme";
 import { auth } from "@/Firebase/firebase.init";
 import { getCheckoutOrders, type CheckoutOrder } from "@/lib/api";
 import type { UserRole } from "@/lib/auth";
@@ -68,7 +69,7 @@ function CustomerOrders() {
         <View style={styles.shell}>
           <View style={styles.header}>
             <Pressable accessibilityRole="button" accessibilityLabel="Back to dashboard" onPress={() => router.back()} style={styles.headerButton}>
-              <AppIcon name="ArrowLeft" size={18} color={colors.green} />
+              <AppIcon name="ArrowLeft" size={18} color={colors.emeraldDark} />
             </Pressable>
             <Text style={styles.brand}>Order history</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Refresh order history" onPress={() => void loadOrders()} style={styles.headerButton}>
@@ -82,7 +83,7 @@ function CustomerOrders() {
 
             {loading ? (
               <View style={styles.stateCard}>
-                <ActivityIndicator color={colors.green} />
+                <ActivityIndicator color={colors.emeraldDark} />
                 <Text style={styles.stateCopy}>Loading your orders…</Text>
               </View>
             ) : error && orders.length === 0 ? (
@@ -94,7 +95,7 @@ function CustomerOrders() {
               </View>
             ) : orders.length === 0 ? (
               <View style={styles.stateCard}>
-                <AppIcon name="ClipboardList" size={26} color={colors.green} />
+                <AppIcon name="ClipboardList" size={26} color={colors.emeraldDark} />
                 <Text style={styles.emptyTitle}>No orders yet</Text>
                 <Text style={styles.stateCopy}>Your orders and invoices will appear here after checkout.</Text>
                 <Pressable onPress={() => router.push("/shop")} style={styles.primaryButton}>
@@ -154,7 +155,7 @@ function CustomerOrders() {
                     style={[styles.secondaryButton, loadingMore && styles.disabledButton]}
                   >
                     {loadingMore
-                      ? <ActivityIndicator color={colors.green} />
+                      ? <ActivityIndicator color={colors.emeraldDark} />
                       : <Text style={styles.secondaryButtonText}>Load more orders</Text>}
                   </Pressable>
                 ) : null}
@@ -171,17 +172,6 @@ export default function CustomerOrdersScreen() {
   return <RoleGuard allowedRoles={customerRoles} render={() => <CustomerOrders />} />;
 }
 
-const colors = {
-  background: "#f3fbf7",
-  white: "#ffffff",
-  text: "#123129",
-  muted: "#668179",
-  border: "#e0eee8",
-  green: "#087457",
-  mint: "#eafaf3",
-  red: "#a42d25",
-};
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   scrollContent: { flexGrow: 1, alignItems: "center", paddingBottom: 30 },
@@ -197,7 +187,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   headerButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  refreshText: { color: colors.green, fontSize: 11, fontWeight: "800" },
+  refreshText: { color: colors.emeraldDark, fontSize: 11, fontWeight: "800" },
   brand: { color: colors.text, fontSize: 16, fontWeight: "800" },
   content: { padding: 20 },
   title: { color: colors.text, fontSize: 25, fontWeight: "800" },
@@ -228,10 +218,10 @@ const styles = StyleSheet.create({
   orderNumber: { color: colors.text, fontSize: 14, fontWeight: "800" },
   date: { marginTop: 5, color: colors.muted, fontSize: 11 },
   statusBadge: { borderRadius: 12, paddingHorizontal: 9, paddingVertical: 5, backgroundColor: colors.mint },
-  statusText: { color: colors.green, fontSize: 10, fontWeight: "800" },
+  statusText: { color: colors.emeraldDark, fontSize: 10, fontWeight: "800" },
   itemSummary: { marginTop: 13, color: colors.text, fontSize: 12, lineHeight: 18 },
   orderMeta: { marginTop: 6, color: colors.muted, fontSize: 11 },
-  discount: { marginTop: 10, color: colors.green, fontSize: 12, fontWeight: "700" },
+  discount: { marginTop: 10, color: colors.emeraldDark, fontSize: 12, fontWeight: "700" },
   orderFooter: {
     flexDirection: "row",
     alignItems: "center",
@@ -241,12 +231,12 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     paddingTop: 12,
   },
-  total: { color: colors.green, fontSize: 16, fontWeight: "800" },
-  invoiceButton: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: colors.green },
+  total: { color: colors.emeraldDark, fontSize: 16, fontWeight: "800" },
+  invoiceButton: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: colors.emeraldDark },
   invoiceButtonText: { color: colors.white, fontSize: 11, fontWeight: "800" },
-  primaryButton: { minHeight: 42, justifyContent: "center", marginTop: 15, borderRadius: 9, paddingHorizontal: 15, backgroundColor: colors.green },
+  primaryButton: { minHeight: 42, justifyContent: "center", marginTop: 15, borderRadius: 9, paddingHorizontal: 15, backgroundColor: colors.emeraldDark },
   primaryButtonText: { color: colors.white, fontSize: 12, fontWeight: "800" },
-  secondaryButton: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 3, borderWidth: 1, borderColor: colors.green, borderRadius: 9, backgroundColor: colors.white },
-  secondaryButtonText: { color: colors.green, fontSize: 12, fontWeight: "800" },
+  secondaryButton: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 3, borderWidth: 1, borderColor: colors.emeraldDark, borderRadius: 9, backgroundColor: colors.white },
+  secondaryButtonText: { color: colors.emeraldDark, fontSize: 12, fontWeight: "800" },
   disabledButton: { opacity: 0.6 },
 });

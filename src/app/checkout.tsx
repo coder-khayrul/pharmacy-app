@@ -14,6 +14,7 @@ import {
 
 import { AppIcon } from "@/components/app-icon";
 import { RoleGuard } from "@/components/role-guard";
+import { AppPalette as palette } from "@/constants/theme";
 import { useCart } from "@/context/cart-context";
 import { auth } from "@/Firebase/firebase.init";
 import {
@@ -36,17 +37,6 @@ const customerRoles: UserRole[] = ["customer"];
 const maxCartQuantity = 50;
 const createCheckoutKey = () =>
   `checkout-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
-const palette = {
-  background: "#f3fbf7",
-  white: "#ffffff",
-  text: "#123129",
-  muted: "#668179",
-  border: "#e0eee8",
-  emerald: "#0e9d77",
-  emeraldDark: "#087457",
-  mint: "#eafaf3",
-  red: "#a42d25",
-};
 
 const getPrice = (medicine: ShopMedicine) => {
   for (const key of ["price", "sellingPrice", "salePrice", "unitPrice"]) {

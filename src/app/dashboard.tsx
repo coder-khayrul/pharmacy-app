@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -47,22 +47,7 @@ import {
 import { AppIcon, type AppIconName } from "@/components/app-icon";
 import { auth } from "@/Firebase/firebase.init";
 import { RoleGuard } from "@/components/role-guard";
-
-const palette = {
-  background: "#f3fbf7",
-  white: "#ffffff",
-  text: "#123129",
-  muted: "#668179",
-  border: "#e0eee8",
-  emerald: "#0e9d77",
-  emeraldDark: "#087457",
-  mint: "#dff8ee",
-  orange: "#f2a65a",
-  orangeSoft: "#fff1df",
-  blue: "#648bd8",
-  blueSoft: "#e9efff",
-  red: "#d86c61",
-};
+import { AppPalette as palette } from "@/constants/theme";
 
 const staffRoles: UserRole[] = ["admin", "staff"];
 
@@ -298,10 +283,10 @@ function CouponManagement() {
   );
 }
 
-type StaffDashboardTab = "Home" | "Medicines" | "Inventory" | "Orders" | "Profile";
+type StaffDashboardTab = "Home" | "Medicines" | "Inventory" | "Orders";
 type StaffOrderFilter = "all" | "payments";
 
-const staffNavigation: { label: StaffDashboardTab; icon: AppIconName }[] = [
+const staffNavigation: { label: StaffDashboardTab | "Profile"; icon: AppIconName }[] = [
   { label: "Home", icon: "Home" },
   { label: "Medicines", icon: "Pill" },
   { label: "Inventory", icon: "Package" },
@@ -715,9 +700,6 @@ function StaffDashboardContent() {
     ));
   };
 
-  const profileName = user?.displayName?.trim() || "Staff";
-  const profileEmail = user?.email || "No email address";
-
   return (
     <SafeAreaView style={styles.staffSafeArea}>
       <ScrollView
@@ -890,39 +872,6 @@ function StaffDashboardContent() {
             </>
           ) : null}
 
-          {activeTab === "Profile" ? (
-            <>
-              <View style={styles.staffPageHeading}>
-                <Text style={styles.staffEyebrow}>ACCOUNT</Text>
-                <Text style={styles.staffTitle}>Profile</Text>
-                <Text style={styles.staffSubtitle}>Your staff sign-in details.</Text>
-              </View>
-              <View style={styles.staffProfileCard}>
-                <View style={styles.staffProfileAvatar}>
-                  <AppIcon name="UserRound" size={24} color={palette.emeraldDark} />
-                </View>
-                <Text style={styles.staffProfileName}>{profileName}</Text>
-                <Text style={styles.staffProfileRole}>PHARMACY STAFF</Text>
-                <View style={styles.staffProfileDetails}>
-                  <Text style={styles.staffProfileLabel}>Email</Text>
-                  <Text style={styles.staffProfileValue}>{profileEmail}</Text>
-                  <Text style={styles.staffProfileLabel}>Role</Text>
-                  <Text style={styles.staffProfileValue}>Staff</Text>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={async () => {
-                    await clearAuthToken();
-                    router.replace("/login");
-                  }}
-                  style={styles.staffLogoutButton}
-                >
-                  <AppIcon name="LogOut" size={16} color={palette.red} />
-                  <Text style={styles.staffLogoutText}>Log out</Text>
-                </Pressable>
-              </View>
-            </>
-          ) : null}
         </View>
       </ScrollView>
 
@@ -933,7 +882,7 @@ function StaffDashboardContent() {
             accessibilityRole="button"
             accessibilityLabel={item.label}
             accessibilityState={{ selected: activeTab === item.label }}
-            onPress={() => changeTab(item.label)}
+            onPress={() => item.label === "Profile" ? router.push("/profile" as Href) : changeTab(item.label)}
             style={styles.staffBottomNavItem}
           >
             <View style={[
@@ -1348,12 +1297,13 @@ function AdminDashboardContent() {
     { label: "Today's orders", value: String(overview.todayOrders).padStart(2, "0"), icon: "ClipboardList", color: palette.orange, hint: "Orders received" },
     { label: "Today's sales", value: formatCompactTaka(overview.todaySales), icon: "Banknote", color: palette.red, hint: "Paid orders" },
   ];
-  const adminNavigation: { label: AdminDashboardTab; icon: AppIconName }[] = [
+  const adminNavigation: { label: AdminDashboardTab | "Profile"; icon: AppIconName }[] = [
     { label: "Home", icon: "Home" },
     { label: "Medicines", icon: "Pill" },
     { label: "Inventory", icon: "Package" },
     { label: "Staff", icon: "Users" },
     { label: "Reports", icon: "Activity" },
+    { label: "Profile", icon: "UserRound" },
   ];
 
   const renderMedicineForm = () => (
@@ -1933,7 +1883,7 @@ function AdminDashboardContent() {
             accessibilityRole="button"
             accessibilityLabel={item.label}
             accessibilityState={{ selected: activeTab === item.label }}
-            onPress={() => navigate(item.label)}
+            onPress={() => item.label === "Profile" ? router.push("/profile" as Href) : navigate(item.label)}
             style={styles.adminBottomNavItem}
           >
             <View style={[styles.adminBottomIcon, activeTab === item.label && styles.adminBottomIconActive]}>

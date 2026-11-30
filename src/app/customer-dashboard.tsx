@@ -1,7 +1,8 @@
-import { router } from "expo-router";
-import { useState } from "react";
+import { router, type Href } from "expo-router";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Modal,
   Pressable,
   SafeAreaView,
@@ -9,29 +10,19 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 
 import { RoleGuard } from "@/components/role-guard";
 import { AppIcon, type AppIconName } from "@/components/app-icon";
 import { useCart } from "@/context/cart-context";
+import { AppPalette as palette } from "@/constants/theme";
+import { customerDashboardBanners } from "@/constants/customer-dashboard-banners";
 import { auth } from "@/Firebase/firebase.init";
 import { clearAuthToken, requestPasswordReset, type UserRole } from "@/lib/auth";
 
 const customerRoles: UserRole[] = ["customer"];
-type Panel = "menu" | "profile" | "settings" | null;
-
-const palette = {
-  background: "#f3fbf7",
-  white: "#ffffff",
-  text: "#123129",
-  muted: "#668179",
-  border: "#e0eee8",
-  emerald: "#0e9d77",
-  emeraldDark: "#087457",
-  mint: "#eafaf3",
-  pale: "#e0f6ed",
-  red: "#a42d25",
-};
+type Panel = "menu" | "settings" | null;
 
 function getInitials(name: string, email: string) {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -43,6 +34,9 @@ function getInitials(name: string, email: string) {
 function CustomerDashboard() {
   const user = auth.currentUser;
   const { cart } = useCart();
+  const { width: windowWidth } = useWindowDimensions();
+  const bannerWidth = Math.max(0, Math.min(windowWidth, 1120) - 48);
+  const bannerScrollRef = useRef<ScrollView>(null);
   const cartCount = Object.values(cart).reduce((total, quantity) => total + quantity, 0);
   const name = user?.displayName?.trim() || "";
   const email = user?.email || "";
@@ -50,8 +44,15 @@ function CustomerDashboard() {
   const [panel, setPanel] = useState<Panel>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isSendingReset, setIsSendingReset] = useState(false);
+  const [activeBannerIndex, setActiveBannerIndex] = useState(0);
   const [message, setMessage] = useState("");
   const [messageIsError, setMessageIsError] = useState(false);
+  const quickLinks: { label: string; icon: AppIconName; onPress: () => void }[] = [
+    { label: "Browse medicines", icon: "Pill", onPress: () => router.push("/shop") },
+    { label: "My orders", icon: "ShoppingBag", onPress: () => router.push("/customer-orders") },
+    { label: "My wishlist", icon: "Heart", onPress: () => router.push("/customer-wishlist") },
+    { label: "My profile", icon: "UserRound", onPress: () => router.push("/profile" as Href) },
+  ];
 
   const closePanel = () => {
     setPanel(null);
@@ -103,9 +104,14 @@ function CustomerDashboard() {
       >
         <View style={styles.shell}>
           <View style={styles.header}>
-            <View>
-              <Text style={styles.brand}>PharmaCare</Text>
-              <Text style={styles.caption}>YOUR PHARMACY, MADE SIMPLE</Text>
+            <View style={styles.brandLockup}>
+              <View style={styles.brandIcon}>
+                <AppIcon name="HeartPulse" size={23} color={palette.white} />
+              </View>
+              <View>
+                <Text style={styles.brand}>PharmaCare</Text>
+                <Text style={styles.caption}>Your health, our priority</Text>
+              </View>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -114,8 +120,11 @@ function CustomerDashboard() {
               onPress={() => setPanel("menu")}
               style={({ pressed }) => [styles.profileButton, pressed && styles.pressed]}
             >
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{getInitials(name, email)}</Text>
+              <View style={styles.avatarWrap}>
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>{getInitials(name, email)}</Text>
+                </View>
+                <View style={styles.onlineDot} />
               </View>
               <AppIcon name="ChevronDown" size={16} color={palette.muted} />
             </Pressable>
@@ -130,97 +139,182 @@ function CustomerDashboard() {
           ) : null}
 
           <View style={styles.content}>
-            <Text style={styles.eyebrow}>CUSTOMER HOME</Text>
-            <Text style={styles.title}>Welcome, {firstName}!</Text>
-            <Text style={styles.subtitle}>
-              Manage your account and keep your pharmacy essentials close at hand.
-            </Text>
-
-            <View style={styles.hero}>
-              <View style={styles.heroIcon}>
-                <AppIcon name="HeartPulse" size={22} color={palette.white} />
+            <View style={styles.welcomeCard}>
+              <View style={styles.welcomeCopy}>
+                <Text style={styles.eyebrow}>WELCOME BACK</Text>
+                <Text style={styles.title}>Hello, {firstName}!</Text>
+                <Text style={styles.subtitle}>
+                  Manage your account and explore your medicines.
+                </Text>
               </View>
-              <Text style={styles.heroTitle}>Your health, made simpler.</Text>
-              <Text style={styles.heroCopy}>
-                Browse available medicines and check out with cash on delivery, bKash, or a card.
-              </Text>
+              <View style={styles.welcomeArtwork}>
+                <View style={styles.welcomeArtworkCircle}>
+                  <AppIcon name="HeartPulse" size={43} color={palette.emeraldDark} />
+                </View>
+                <View style={styles.welcomeArtworkPill}>
+                  <AppIcon name="Plus" size={14} color={palette.white} />
+                </View>
+              </View>
             </View>
 
-            <Text style={styles.sectionTitle}>Quick access</Text>
-            <View style={styles.actionGrid}>
+            <View style={styles.sectionHeading}>
+              <View style={styles.sectionHeadingTitle}>
+                <View style={styles.sectionHeadingIcon}>
+                  <AppIcon name="Compass" size={18} color={palette.emeraldDark} />
+                </View>
+                <Text style={styles.sectionTitle}>Quick access</Text>
+              </View>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => router.push("/shop")}
-                style={({ pressed }) => [styles.actionCard, pressed && styles.pressed]}
+                style={styles.seeAllButton}
               >
-                <View style={[styles.actionIcon, styles.catalogIcon]}>
-                  <AppIcon name="Search" size={20} color={palette.emeraldDark} />
-                </View>
-                <Text style={styles.actionTitle}>Browse medicines</Text>
-                <Text style={styles.actionDescription}>Search the available pharmacy catalog</Text>
-                <View style={styles.actionLinkRow}>
-                  <Text style={styles.actionLink}>Shop medicines</Text>
-                  <AppIcon name="ArrowRight" size={14} color={palette.emeraldDark} />
-                </View>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push("/customer-orders")}
-                style={({ pressed }) => [styles.actionCard, pressed && styles.pressed]}
-              >
-                <View style={[styles.actionIcon, styles.ordersIcon]}>
-                  <AppIcon name="ClipboardList" size={19} color={palette.emeraldDark} />
-                </View>
-                <Text style={styles.actionTitle}>Order history</Text>
-                <Text style={styles.actionDescription}>View your past and current orders</Text>
-                <View style={styles.actionLinkRow}>
-                  <Text style={styles.actionLink}>View orders</Text>
-                  <AppIcon name="ArrowRight" size={14} color={palette.emeraldDark} />
-                </View>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push("/customer-wishlist")}
-                style={({ pressed }) => [styles.actionCard, pressed && styles.pressed]}
-              >
-                <View style={[styles.actionIcon, styles.ordersIcon]}>
-                  <AppIcon name="Heart" size={19} color={palette.emeraldDark} />
-                </View>
-                <Text style={styles.actionTitle}>Wishlist products</Text>
-                <Text style={styles.actionDescription}>View and manage your saved medicines</Text>
-                <View style={styles.actionLinkRow}>
-                  <Text style={styles.actionLink}>View wishlist</Text>
-                  <AppIcon name="ArrowRight" size={14} color={palette.emeraldDark} />
-                </View>
+                <Text style={styles.seeAllText}>See all</Text>
+                <AppIcon name="ArrowRight" size={15} color={palette.emeraldDark} />
               </Pressable>
             </View>
+            <View style={styles.actionGrid}>
+              {quickLinks.map((item) => (
+                <QuickAccessCard
+                  key={item.label}
+                  label={item.label}
+                  icon={item.icon}
+                  onPress={item.onPress}
+                />
+              ))}
+            </View>
 
-            <View style={styles.accountCard}>
-              <View style={styles.accountCopy}>
-                <Text style={styles.accountTitle}>Your account</Text>
-                <Text style={styles.accountDescription}>
-                  Update your profile or manage your sign-in details.
+            <View style={styles.bannerSection}>
+              <ScrollView
+                ref={bannerScrollRef}
+                horizontal
+                nestedScrollEnabled
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                style={styles.bannerScroller}
+                onMomentumScrollEnd={(event) => {
+                  if (bannerWidth > 0) {
+                    setActiveBannerIndex(
+                      Math.round(event.nativeEvent.contentOffset.x / bannerWidth),
+                    );
+                  }
+                }}
+              >
+                {customerDashboardBanners.map((banner) => (
+                  <Pressable
+                    key={banner.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${banner.title}. ${banner.actionLabel}`}
+                    onPress={() => router.push(banner.href)}
+                    style={({ pressed }) => [
+                      styles.bannerCard,
+                      { width: bannerWidth, backgroundColor: banner.backgroundColor },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    {banner.imageSource ? (
+                      <>
+                        <Image
+                          source={banner.imageSource}
+                          resizeMode="cover"
+                          style={styles.bannerImage}
+                        />
+                        <View style={styles.bannerImageScrim} />
+                      </>
+                    ) : null}
+                    <View style={styles.bannerCopy}>
+                      <Text style={styles.bannerEyebrow}>{banner.eyebrow}</Text>
+                      <Text style={styles.bannerTitle}>{banner.title}</Text>
+                      <Text numberOfLines={2} style={styles.bannerDescription}>
+                        {banner.description}
+                      </Text>
+                      <View style={styles.bannerAction}>
+                        <Text style={styles.bannerActionText}>{banner.actionLabel}</Text>
+                        <AppIcon name="ArrowRight" size={14} color={palette.emeraldDark} />
+                      </View>
+                    </View>
+                    {!banner.imageSource ? (
+                      <View style={styles.bannerArtwork}>
+                        <View style={styles.bannerArtworkGlow} />
+                        <AppIcon
+                          name={banner.artworkIcon}
+                          size={61}
+                          color="rgba(255,255,255,0.92)"
+                          strokeWidth={1.6}
+                        />
+                        <View style={styles.bannerArtworkPlus}>
+                          <AppIcon name="Plus" size={13} color={banner.backgroundColor} />
+                        </View>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
+              <View style={styles.bannerDots}>
+                {customerDashboardBanners.map((banner, index) => (
+                  <Pressable
+                    key={banner.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Show banner ${index + 1}`}
+                    accessibilityState={{ selected: activeBannerIndex === index }}
+                    onPress={() => {
+                      setActiveBannerIndex(index);
+                      bannerScrollRef.current?.scrollTo({
+                        x: index * bannerWidth,
+                        animated: true,
+                      });
+                    }}
+                    style={[
+                      styles.bannerDot,
+                      activeBannerIndex === index && styles.bannerDotActive,
+                    ]}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.sectionHeading}>
+              <View style={styles.sectionHeadingTitle}>
+                <View style={styles.sectionHeadingIcon}>
+                  <AppIcon name="UserRound" size={18} color={palette.emeraldDark} />
+                </View>
+                <Text style={styles.sectionTitle}>Account overview</Text>
+              </View>
+            </View>
+            <View style={styles.overviewGrid}>
+              <OverviewCard
+                label="Orders"
+                icon="ShoppingBag"
+                onPress={() => router.push("/customer-orders")}
+              />
+              <OverviewCard
+                label="Wishlist"
+                icon="Heart"
+                onPress={() => router.push("/customer-wishlist")}
+              />
+              <OverviewCard
+                label="Account security"
+                icon="ShieldCheck"
+                onPress={() => setPanel("settings")}
+              />
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push("/profile" as Href)}
+              style={({ pressed }) => [styles.supportCard, pressed && styles.pressed]}
+            >
+              <View style={styles.supportIcon}>
+                <AppIcon name="CircleHelp" size={27} color={palette.emeraldDark} />
+              </View>
+              <View style={styles.supportCopy}>
+                <Text style={styles.supportTitle}>Contact support</Text>
+                <Text numberOfLines={2} style={styles.supportDescription}>
+                  Need help? Our support team is here for you.
                 </Text>
               </View>
-              <View style={styles.accountButtons}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setPanel("profile")}
-                  style={styles.outlineButton}
-                >
-                  <Text style={styles.outlineButtonText}>View profile</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setPanel("settings")}
-                  style={styles.outlineButton}
-                >
-                  <Text style={styles.outlineButtonText}>Settings</Text>
-                </Pressable>
-              </View>
-            </View>
+              <AppIcon name="ChevronRight" size={18} color={palette.emeraldDark} />
+            </Pressable>
           </View>
         </View>
       </ScrollView>
@@ -251,7 +345,7 @@ function CustomerDashboard() {
         <DashboardTab
           label="Profile"
           icon="UserRound"
-          onPress={() => setPanel("profile")}
+          onPress={() => router.push("/profile" as Href)}
         />
       </View>
 
@@ -304,7 +398,10 @@ function CustomerDashboard() {
                   router.push("/customer-wishlist");
                 }}
               />
-              <MenuItem label="My profile" icon="UserRound" onPress={() => setPanel("profile")} />
+              <MenuItem label="My profile" icon="UserRound" onPress={() => {
+                setPanel(null);
+                router.push("/profile" as Href);
+              }} />
               <MenuItem label="Settings" icon="Settings" onPress={() => setPanel("settings")} />
               <View style={styles.menuDivider} />
               <Pressable
@@ -324,24 +421,6 @@ function CustomerDashboard() {
                   {isLoggingOut ? "Logging out..." : "Log out"}
                 </Text>
               </Pressable>
-            </View>
-          ) : panel === "profile" ? (
-            <View style={styles.dialog}>
-              <DialogHeader title="My profile" onClose={closePanel} />
-              <View style={styles.profileSummary}>
-                <View style={[styles.avatar, styles.largeAvatar]}>
-                  <Text style={styles.largeAvatarText}>{getInitials(name, email)}</Text>
-                </View>
-                <Text style={styles.profileName}>{name || "Customer"}</Text>
-                <Text style={styles.profileRole}>CUSTOMER ACCOUNT</Text>
-              </View>
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Email address</Text>
-                <Text style={styles.detailValue}>{email || "Not available"}</Text>
-              </View>
-              <Text style={styles.profileHint}>
-                Profile details are managed by your sign-in account.
-              </Text>
             </View>
           ) : panel === "settings" ? (
             <View style={styles.dialog}>
@@ -402,6 +481,7 @@ function DashboardTab({
       onPress={onPress}
       style={({ pressed }) => [styles.bottomNavItem, pressed && styles.pressed]}
     >
+      {selected ? <View style={styles.bottomNavIndicator} /> : null}
       <View style={styles.bottomNavIcon}>
         <AppIcon name={icon} size={20} color={color} />
         {badge > 0 ? (
@@ -413,6 +493,51 @@ function DashboardTab({
       <Text style={[styles.bottomNavLabel, selected && styles.bottomNavLabelSelected]}>
         {label}
       </Text>
+    </Pressable>
+  );
+}
+
+function QuickAccessCard({
+  label,
+  icon,
+  onPress,
+}: {
+  label: string;
+  icon: AppIconName;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.actionCard, pressed && styles.pressed]}
+    >
+      <View style={styles.actionIcon}>
+        <AppIcon name={icon} size={21} color={palette.emeraldDark} />
+      </View>
+      <Text numberOfLines={2} style={styles.actionTitle}>{label}</Text>
+      <AppIcon name="ChevronRight" size={16} color={palette.emeraldDark} />
+    </Pressable>
+  );
+}
+
+function OverviewCard({
+  label,
+  icon,
+  onPress,
+}: {
+  label: string;
+  icon: AppIconName;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.overviewCard, pressed && styles.pressed]}
+    >
+      <AppIcon name={icon} size={25} color={palette.emeraldDark} />
+      <Text numberOfLines={2} style={styles.overviewLabel}>{label}</Text>
     </Pressable>
   );
 }
@@ -472,23 +597,39 @@ const styles = StyleSheet.create({
     backgroundColor: palette.background,
   },
   bottomNav: {
-    minHeight: 66,
+    minHeight: 68,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-around",
     paddingHorizontal: 8,
-    paddingTop: 7,
-    paddingBottom: 5,
+    paddingTop: 9,
+    paddingBottom: 6,
     backgroundColor: palette.white,
     borderTopWidth: 1,
     borderTopColor: palette.border,
+    borderTopLeftRadius: 19,
+    borderTopRightRadius: 19,
+    elevation: 8,
+    shadowColor: palette.text,
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 9,
   },
   bottomNavItem: {
     flex: 1,
+    position: "relative",
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
     minHeight: 52,
+  },
+  bottomNavIndicator: {
+    position: "absolute",
+    top: -9,
+    width: 38,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: palette.emerald,
   },
   bottomNavIcon: {
     position: "relative",
@@ -522,6 +663,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     alignItems: "center",
+    paddingBottom: 8,
   },
   shell: {
     width: "100%",
@@ -529,26 +671,35 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    minHeight: 76,
+    minHeight: 74,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 24,
-    backgroundColor: palette.white,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
+    paddingHorizontal: 18,
+    backgroundColor: palette.background,
+  },
+  brandLockup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  brandIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: palette.emerald,
   },
   brand: {
     color: palette.emeraldDark,
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "800",
   },
   caption: {
     marginTop: 3,
     color: palette.muted,
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 1,
+    fontSize: 10,
   },
   profileButton: {
     flexDirection: "row",
@@ -557,10 +708,13 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: 4,
   },
+  avatarWrap: {
+    position: "relative",
+  },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: palette.pale,
@@ -570,10 +724,37 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "800",
   },
+  onlineDot: {
+    position: "absolute",
+    right: -1,
+    bottom: 0,
+    width: 11,
+    height: 11,
+    borderWidth: 2,
+    borderColor: palette.background,
+    borderRadius: 6,
+    backgroundColor: palette.emerald,
+  },
   content: {
-    paddingHorizontal: 24,
-    paddingTop: 34,
-    paddingBottom: 48,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 28,
+  },
+  welcomeCard: {
+    minHeight: 150,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    overflow: "hidden",
+    borderRadius: 21,
+    paddingVertical: 18,
+    paddingLeft: 18,
+    paddingRight: 10,
+    backgroundColor: palette.emeraldSoft,
+  },
+  welcomeCopy: {
+    flex: 1,
+    zIndex: 1,
   },
   eyebrow: {
     color: palette.emerald,
@@ -582,143 +763,289 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
   },
   title: {
-    marginTop: 8,
     color: palette.text,
-    fontSize: 30,
+    fontSize: 23,
     fontWeight: "800",
   },
   subtitle: {
-    marginTop: 8,
+    maxWidth: 210,
+    marginTop: 5,
     color: palette.muted,
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 12,
+    lineHeight: 18,
   },
-  hero: {
-    marginTop: 24,
-    borderRadius: 18,
-    padding: 22,
-    backgroundColor: palette.emeraldDark,
-  },
-  heroIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+  welcomeArtwork: {
+    width: 90,
+    height: 112,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.17)",
   },
-  heroTitle: {
-    marginTop: 15,
-    color: palette.white,
-    fontSize: 21,
-    fontWeight: "800",
+  welcomeArtworkCircle: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#d0f0e2",
   },
-  heroCopy: {
-    maxWidth: 670,
-    marginTop: 7,
-    color: "#e4f7ef",
-    fontSize: 13,
-    lineHeight: 20,
+  welcomeArtworkPill: {
+    position: "absolute",
+    right: 2,
+    bottom: 5,
+    width: 29,
+    height: 29,
+    borderWidth: 2,
+    borderColor: palette.white,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: palette.emerald,
+  },
+  sectionHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 21,
+    marginBottom: 10,
+  },
+  sectionHeadingTitle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  sectionHeadingIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: palette.emeraldSoft,
   },
   sectionTitle: {
-    marginTop: 28,
-    marginBottom: 12,
     color: palette.text,
-    fontSize: 17,
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  seeAllButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingVertical: 5,
+  },
+  seeAllText: {
+    color: palette.emeraldDark,
+    fontSize: 11,
     fontWeight: "800",
   },
   actionGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 14,
+    gap: 9,
   },
   actionCard: {
     flexGrow: 1,
-    flexBasis: 240,
-    minWidth: 220,
-    borderRadius: 16,
-    padding: 18,
+    flexBasis: "45%",
+    minWidth: 0,
+    minHeight: 70,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 15,
+    paddingHorizontal: 9,
+    paddingVertical: 10,
     backgroundColor: palette.white,
     borderWidth: 1,
     borderColor: palette.border,
   },
   actionIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 37,
+    height: 37,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: palette.emeraldSoft,
+  },
+  actionTitle: {
+    flex: 1,
+    minWidth: 0,
+    color: palette.text,
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: "700",
+  },
+  bannerSection: {
+    marginTop: 20,
+  },
+  bannerScroller: {
+    overflow: "hidden",
+    borderRadius: 18,
+  },
+  bannerCard: {
+    height: 151,
+    position: "relative",
+    flexDirection: "row",
+    alignItems: "center",
+    overflow: "hidden",
+    borderRadius: 18,
+    paddingHorizontal: 17,
+  },
+  bannerImage: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
+  bannerImageScrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(4, 58, 45, 0.48)",
+  },
+  bannerCopy: {
+    flex: 1,
+    maxWidth: "72%",
+    zIndex: 1,
+  },
+  bannerEyebrow: {
+    color: "#d2f3e5",
+    fontSize: 8,
+    fontWeight: "800",
+    letterSpacing: 1,
+  },
+  bannerTitle: {
+    marginTop: 5,
+    color: palette.white,
+    fontSize: 17,
+    lineHeight: 20,
+    fontWeight: "800",
+  },
+  bannerDescription: {
+    maxWidth: 190,
+    marginTop: 4,
+    color: "#e2f5ee",
+    fontSize: 9,
+    lineHeight: 13,
+  },
+  bannerAction: {
+    flexDirection: "row",
+    alignSelf: "flex-start",
+    alignItems: "center",
+    gap: 7,
+    marginTop: 9,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: palette.white,
+  },
+  bannerActionText: {
+    color: palette.emeraldDark,
+    fontSize: 9,
+    fontWeight: "800",
+  },
+  bannerArtwork: {
+    position: "absolute",
+    top: 0,
+    right: 10,
+    bottom: 0,
+    width: 98,
     alignItems: "center",
     justifyContent: "center",
   },
-  catalogIcon: {
-    backgroundColor: palette.mint,
+  bannerArtworkGlow: {
+    position: "absolute",
+    width: 91,
+    height: 91,
+    borderRadius: 46,
+    backgroundColor: "rgba(255,255,255,0.13)",
   },
-  ordersIcon: {
-    backgroundColor: "#eef1ff",
-  },
-  actionTitle: {
-    marginTop: 15,
-    color: palette.text,
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  actionDescription: {
-    minHeight: 36,
-    marginTop: 5,
-    color: palette.muted,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  actionLink: {
-    color: palette.emeraldDark,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  actionLinkRow: {
-    flexDirection: "row",
+  bannerArtworkPlus: {
+    position: "absolute",
+    right: 3,
+    bottom: 35,
+    width: 23,
+    height: 23,
+    borderRadius: 12,
     alignItems: "center",
-    gap: 6,
-    marginTop: 13,
-  },
-  accountCard: {
-    marginTop: 18,
-    borderRadius: 16,
-    padding: 18,
+    justifyContent: "center",
     backgroundColor: palette.white,
+  },
+  bannerDots: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 8,
+    paddingTop: 10,
+  },
+  bannerDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#d7e5df",
+  },
+  bannerDotActive: {
+    width: 17,
+    backgroundColor: palette.emerald,
+  },
+  overviewGrid: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  overviewCard: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 94,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
     borderWidth: 1,
     borderColor: palette.border,
+    borderRadius: 15,
+    paddingHorizontal: 6,
+    paddingVertical: 12,
+    backgroundColor: "#f0faf6",
   },
-  accountCopy: {
-    marginBottom: 15,
-  },
-  accountTitle: {
+  overviewLabel: {
     color: palette.text,
-    fontSize: 15,
+    fontSize: 10,
+    lineHeight: 13,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  supportCard: {
+    minHeight: 77,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    marginTop: 16,
+    borderRadius: 18,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: palette.emeraldSoft,
+  },
+  supportIcon: {
+    width: 47,
+    height: 47,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#d8f1e7",
+  },
+  supportCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  supportTitle: {
+    color: palette.text,
+    fontSize: 13,
     fontWeight: "800",
   },
-  accountDescription: {
-    marginTop: 5,
+  supportDescription: {
+    marginTop: 4,
     color: palette.muted,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  accountButtons: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-  },
-  outlineButton: {
-    borderRadius: 9,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: palette.mint,
-  },
-  outlineButtonText: {
-    color: palette.emeraldDark,
-    fontSize: 12,
-    fontWeight: "700",
+    fontSize: 10,
+    lineHeight: 14,
   },
   notice: {
-    marginHorizontal: 24,
+    marginHorizontal: 18,
     marginTop: 14,
     borderRadius: 10,
     padding: 12,

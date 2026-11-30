@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AppIcon } from "@/components/app-icon";
+import { AppPalette } from "@/constants/theme";
 
 const sections = [
   {
@@ -28,7 +29,7 @@ export default function PrivacyScreen() {
     <SafeAreaView style={styles.screen}>
       <View style={styles.topBar}>
         <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
-          <AppIcon name="ArrowLeft" size={18} color="#087457" />
+          <AppIcon name="ArrowLeft" size={18} color={AppPalette.emeraldDark} />
         </Pressable>
         <Text style={styles.topLabel}>PHARMACARE</Text>
         <View style={styles.topSpacer} />
@@ -60,7 +61,7 @@ export default function PrivacyScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f4fbf7" },
+  screen: { flex: 1, backgroundColor: AppPalette.background },
   topBar: {
     height: 58,
     paddingHorizontal: 20,
@@ -68,25 +69,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderBottomWidth: 1,
-    borderBottomColor: "#e3eee8",
+    borderBottomColor: AppPalette.borderSoft,
   },
-  backButton: { width: 38, height: 38, borderRadius: 12, backgroundColor: "#e7f6ee", alignItems: "center", justifyContent: "center" },
-  topLabel: { color: "#087457", fontSize: 12, fontWeight: "800", letterSpacing: 1.2 },
+  backButton: { width: 38, height: 38, borderRadius: 12, backgroundColor: AppPalette.emeraldSoft, alignItems: "center", justifyContent: "center" },
+  topLabel: { color: AppPalette.emeraldDark, fontSize: 12, fontWeight: "800", letterSpacing: 1.2 },
   topSpacer: { width: 38 },
   content: { width: "100%", maxWidth: 680, alignSelf: "center", paddingHorizontal: 26, paddingTop: 34, paddingBottom: 40 },
-  eyebrow: { color: "#0e9d77", fontSize: 11, fontWeight: "800", letterSpacing: 1.5 },
-  title: { color: "#123129", fontSize: 34, fontWeight: "800", marginTop: 9 },
-  intro: { color: "#648078", fontSize: 15, lineHeight: 23, marginTop: 12, maxWidth: 550 },
+  eyebrow: { color: AppPalette.emerald, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 },
+  title: { color: AppPalette.text, fontSize: 34, fontWeight: "800", marginTop: 9 },
+  intro: { color: AppPalette.muted, fontSize: 15, lineHeight: 23, marginTop: 12, maxWidth: 550 },
   updatedRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 19, marginBottom: 25 },
-  updatedDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#f2a65a" },
-  updatedText: { color: "#648078", fontSize: 11, fontWeight: "700" },
-  section: { flexDirection: "row", paddingVertical: 17, borderTopWidth: 1, borderTopColor: "#e3eee8" },
-  sectionNumber: { width: 40, height: 30, borderRadius: 10, backgroundColor: "#e5f5ed", alignItems: "center", justifyContent: "center", marginRight: 13 },
-  sectionNumberText: { color: "#087457", fontSize: 10, fontWeight: "800" },
+  updatedDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: AppPalette.orange },
+  updatedText: { color: AppPalette.muted, fontSize: 11, fontWeight: "700" },
+  section: { flexDirection: "row", paddingVertical: 17, borderTopWidth: 1, borderTopColor: AppPalette.borderSoft },
+  sectionNumber: { width: 40, height: 30, borderRadius: 10, backgroundColor: AppPalette.mint, alignItems: "center", justifyContent: "center", marginRight: 13 },
+  sectionNumberText: { color: AppPalette.emeraldDark, fontSize: 10, fontWeight: "800" },
   sectionCopy: { flex: 1 },
-  sectionTitle: { color: "#123129", fontSize: 15, fontWeight: "800", marginBottom: 6 },
-  sectionBody: { color: "#648078", fontSize: 13, lineHeight: 20 },
-  disclaimer: { color: "#826838", backgroundColor: "#fff7e8", borderRadius: 12, padding: 13, fontSize: 11, lineHeight: 17, marginTop: 18 },
-  doneButton: { backgroundColor: "#0e9d77", minHeight: 52, borderRadius: 15, alignItems: "center", justifyContent: "center", marginTop: 22 },
-  doneButtonText: { color: "#ffffff", fontSize: 14, fontWeight: "800" },
+  sectionTitle: { color: AppPalette.text, fontSize: 15, fontWeight: "800", marginBottom: 6 },
+  sectionBody: { color: AppPalette.muted, fontSize: 13, lineHeight: 20 },
+  disclaimer: { color: AppPalette.disclaimerText, backgroundColor: AppPalette.disclaimerBackground, borderRadius: 12, padding: 13, fontSize: 11, lineHeight: 17, marginTop: 18 },
+  doneButton: { backgroundColor: AppPalette.emerald, minHeight: 52, borderRadius: 15, alignItems: "center", justifyContent: "center", marginTop: 22 },
+  doneButtonText: { color: AppPalette.white, fontSize: 14, fontWeight: "800" },
 });

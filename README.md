@@ -12,6 +12,10 @@ Use Node.js 20.19.4 or newer (Node.js 22.13 or newer in the 22.x line) for the R
    npm install
    ```
 
+## App color theme
+
+Shared app colors are defined in `src/constants/theme.ts` under `AppPalette`. Change `emerald` and `emeraldDark` to update the brand accents, or adjust `background`, `white`, `text`, `muted`, and `border` for the shared surfaces and text colors. Screens and common components use this palette for their main colors; specialized status and illustration colors remain separate.
+
 ## Firebase authentication setup
 
 Email/password login and password resets use Firebase Authentication. Signup requests a 6-digit email code from the Express API; only after the code is verified does the app create the Firebase account. The API uses Firebase Admin to mark the Firebase account as email-verified. Firebase client config is public; the Admin service-account key and SMTP credentials must stay on the server.

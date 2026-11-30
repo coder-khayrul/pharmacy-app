@@ -16,25 +16,13 @@ import {
 
 import { RoleGuard } from "@/components/role-guard";
 import { AppIcon } from "@/components/app-icon";
+import { AppPalette as palette } from "@/constants/theme";
 import { getShopMedicines, type ShopMedicine } from "@/lib/api";
 import { useCart } from "@/context/cart-context";
 import type { UserRole } from "@/lib/auth";
 
 const customerRoles: UserRole[] = ["customer"];
 type ProductFilter = "all" | "inStock" | "favorites";
-
-const palette = {
-  background: "#f3fbf7",
-  white: "#ffffff",
-  text: "#123129",
-  muted: "#668179",
-  border: "#e0eee8",
-  emerald: "#0e9d77",
-  emeraldDark: "#087457",
-  mint: "#eafaf3",
-  green: "#247b55",
-  red: "#a42d25",
-};
 
 const artworkPalettes = [
   { background: "#e3f7ef", accent: "#48ad7d", detail: "#b4e5cf" },
@@ -1364,13 +1352,13 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: palette.green,
+    backgroundColor: palette.success,
   },
   outOfStockDot: {
     backgroundColor: "#a1aaa5",
   },
   availabilityText: {
-    color: palette.green,
+    color: palette.success,
     fontSize: 9,
     fontWeight: "700",
   },

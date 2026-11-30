@@ -13,6 +13,7 @@ import {
 import { AppIcon } from "@/components/app-icon";
 import { RoleGuard } from "@/components/role-guard";
 import { useCart } from "@/context/cart-context";
+import { AppPalette as colors } from "@/constants/theme";
 import { getShopMedicines, type ShopMedicine } from "@/lib/api";
 import type { UserRole } from "@/lib/auth";
 
@@ -69,7 +70,7 @@ function CustomerWishlist() {
         <View style={styles.shell}>
           <View style={styles.header}>
             <Pressable accessibilityRole="button" accessibilityLabel="Back to dashboard" onPress={() => router.back()} style={styles.headerButton}>
-              <AppIcon name="ArrowLeft" size={18} color={colors.green} />
+              <AppIcon name="ArrowLeft" size={18} color={colors.emeraldDark} />
             </Pressable>
             <Text style={styles.brand}>Wishlist products</Text>
             <View style={styles.headerButton} />
@@ -86,7 +87,7 @@ function CustomerWishlist() {
 
             {loading || !customerStateLoaded ? (
               <View style={styles.stateCard}>
-                <ActivityIndicator color={colors.green} />
+                <ActivityIndicator color={colors.emeraldDark} />
                 <Text style={styles.stateCopy}>Loading saved products…</Text>
               </View>
             ) : error && medicines.length === 0 ? (
@@ -98,7 +99,7 @@ function CustomerWishlist() {
               </View>
             ) : wishlist.size === 0 ? (
               <View style={styles.stateCard}>
-                <AppIcon name="Heart" size={25} color={colors.green} />
+                <AppIcon name="Heart" size={25} color={colors.emeraldDark} />
                 <Text style={styles.emptyTitle}>Your wishlist is empty</Text>
                 <Text style={styles.stateCopy}>Save medicines from the shop and they will appear here.</Text>
                 <Pressable onPress={() => router.push("/shop")} style={styles.primaryButton}>
@@ -126,7 +127,7 @@ function CustomerWishlist() {
                 return (
                   <View key={medicine.id} style={styles.productCard}>
                     <View style={styles.productIcon}>
-                      <AppIcon name="Pill" size={18} color={colors.green} />
+                      <AppIcon name="Pill" size={18} color={colors.emeraldDark} />
                     </View>
                     <View style={styles.productCopy}>
                       <Text style={styles.productName}>{medicine.name}</Text>
@@ -177,17 +178,6 @@ export default function CustomerWishlistScreen() {
   return <RoleGuard allowedRoles={customerRoles} render={() => <CustomerWishlist />} />;
 }
 
-const colors = {
-  background: "#f3fbf7",
-  white: "#ffffff",
-  text: "#123129",
-  muted: "#668179",
-  border: "#e0eee8",
-  green: "#087457",
-  mint: "#eafaf3",
-  red: "#a42d25",
-};
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   scrollContent: { flexGrow: 1, alignItems: "center", paddingBottom: 30 },
@@ -236,13 +226,13 @@ const styles = StyleSheet.create({
   productName: { color: colors.text, fontSize: 13, fontWeight: "800" },
   productMeta: { marginTop: 4, color: colors.muted, fontSize: 11 },
   productActions: { alignItems: "flex-end", gap: 5 },
-  addButton: { borderRadius: 7, paddingHorizontal: 9, paddingVertical: 7, backgroundColor: colors.green },
+  addButton: { borderRadius: 7, paddingHorizontal: 9, paddingVertical: 7, backgroundColor: colors.emeraldDark },
   addButtonText: { color: colors.white, fontSize: 10, fontWeight: "800" },
   removeButton: { paddingHorizontal: 8, paddingVertical: 5 },
   removeButtonText: { color: colors.red, fontSize: 10, fontWeight: "700" },
   disabledButton: { opacity: 0.55 },
-  primaryButton: { minHeight: 42, justifyContent: "center", marginTop: 15, borderRadius: 9, paddingHorizontal: 15, backgroundColor: colors.green },
+  primaryButton: { minHeight: 42, justifyContent: "center", marginTop: 15, borderRadius: 9, paddingHorizontal: 15, backgroundColor: colors.emeraldDark },
   primaryButtonText: { color: colors.white, fontSize: 12, fontWeight: "800" },
-  secondaryButton: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 5, borderWidth: 1, borderColor: colors.green, borderRadius: 9, backgroundColor: colors.white },
-  secondaryButtonText: { color: colors.green, fontSize: 12, fontWeight: "800" },
+  secondaryButton: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 5, borderWidth: 1, borderColor: colors.emeraldDark, borderRadius: 9, backgroundColor: colors.white },
+  secondaryButtonText: { color: colors.emeraldDark, fontSize: 12, fontWeight: "800" },
 });
