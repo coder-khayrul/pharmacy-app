@@ -1,4 +1,4 @@
-import { Link, router } from "expo-router";
+import { Link, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
     Animated,
@@ -18,12 +18,27 @@ import { AppPalette as palette } from "@/constants/theme";
 import { authenticate, requestPasswordReset } from "@/lib/auth";
 
 export default function LoginScreen() {
+  const { medicineId, guestAction, guestIntentId } = useLocalSearchParams<{
+    medicineId?: string;
+    guestAction?: string;
+    guestIntentId?: string;
+  }>();
   const rise = useRef(new Animated.Value(28)).current;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [toast, setToast] = useState("");
   const [toastKind, setToastKind] = useState<"error" | "success">("error");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const returnToShop = guestAction && guestIntentId
+    ? {
+        pathname: "/shop" as const,
+        params: {
+          guestAction,
+          guestIntentId,
+          ...(medicineId ? { medicineId } : {}),
+        },
+      }
+    : null;
 
   useEffect(() => {
     Animated.timing(rise, {
@@ -133,7 +148,13 @@ export default function LoginScreen() {
               setIsSubmitting(true);
               try {
                 const user = await authenticate(email.trim().toLowerCase(), password);
-                router.replace((user.role === "customer" ? "/customer-dashboard" : "/dashboard") as never);
+                router.replace(
+                  (user.role === "customer" && returnToShop
+                    ? returnToShop
+                    : user.role === "customer"
+                      ? "/customer-dashboard"
+                      : "/dashboard") as never,
+                );
               } catch (submitError) {
                 setToast(submitError instanceof Error ? submitError.message : "Unable to log in.");
               } finally {
@@ -161,7 +182,12 @@ export default function LoginScreen() {
 
           <View style={styles.footerRow}>
             <Text style={styles.footerText}>Don’t have an account?</Text>
-            <Link href="/signup" asChild>
+            <Link
+              href={returnToShop
+                ? { pathname: "/signup", params: returnToShop.params }
+                : "/signup"}
+              asChild
+            >
               <Pressable>
                 <Text style={styles.footerLink}>Sign up</Text>
               </Pressable>

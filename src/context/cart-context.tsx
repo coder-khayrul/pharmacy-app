@@ -17,11 +17,13 @@ import {
   saveCustomerWishlist,
   type CustomerCart,
 } from "@/lib/api";
+import { getAuthenticatedRole, type UserRole } from "@/lib/auth";
 
 type CartContextValue = {
   cart: CustomerCart;
   wishlist: Set<string>;
   customerStateLoaded: boolean;
+  customerRole: UserRole | null;
   persistenceError: string;
   updateQuantity: (medicineId: string, change: number) => void;
   toggleWishlist: (medicineId: string) => void;
@@ -36,6 +38,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CustomerCart>({});
   const [wishlist, setWishlist] = useState<Set<string>>(() => new Set());
   const [customerStateLoaded, setCustomerStateLoaded] = useState(false);
+  const [customerRole, setCustomerRole] = useState<UserRole | null>(null);
   const [persistenceError, setPersistenceError] = useState("");
   const cartRef = useRef<CustomerCart>({});
   const wishlistRef = useRef<Set<string>>(new Set());
@@ -92,12 +95,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setPersistenceError("");
       }
       stateLoadedRef.current = !user;
+      setCustomerRole(null);
       setCustomerStateLoaded(!user);
       if (!user) return;
 
       void (async () => {
         try {
-          const savedState = await getCustomerState(await user.getIdToken());
+          const idToken = await user.getIdToken();
+          const role = await getAuthenticatedRole(idToken);
+          if (generation !== loadGenerationRef.current || auth.currentUser?.uid !== uid) return;
+          setCustomerRole(role);
+          if (role !== "customer") {
+            cartRef.current = {};
+            wishlistRef.current = new Set();
+            stateLoadedRef.current = true;
+            setCustomerStateLoaded(true);
+            pendingCartChangesRef.current = [];
+            pendingWishlistTogglesRef.current = [];
+            return;
+          }
+          const savedState = await getCustomerState(idToken);
           if (generation !== loadGenerationRef.current || auth.currentUser?.uid !== uid) return;
           let restoredCart = savedState.cart;
           for (const change of pendingCartChangesRef.current) {
@@ -202,6 +219,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     cart,
     wishlist,
     customerStateLoaded,
+    customerRole,
     persistenceError,
     updateQuantity,
     toggleWishlist,
@@ -210,6 +228,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     cart,
     wishlist,
     customerStateLoaded,
+    customerRole,
     persistenceError,
     updateQuantity,
     toggleWishlist,

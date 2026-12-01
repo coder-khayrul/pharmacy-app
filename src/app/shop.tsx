@@ -1,5 +1,5 @@
-import { router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -14,15 +14,20 @@ import {
   View,
 } from "react-native";
 
-import { RoleGuard } from "@/components/role-guard";
 import { AppIcon } from "@/components/app-icon";
 import { AppPalette as palette } from "@/constants/theme";
-import { getShopMedicines, type ShopMedicine } from "@/lib/api";
+import {
+  getProductReviews,
+  getShopMedicines,
+  submitProductReview,
+  type ProductReviewsResponse,
+  type ShopMedicine,
+} from "@/lib/api";
 import { useCart } from "@/context/cart-context";
-import type { UserRole } from "@/lib/auth";
+import { auth } from "@/Firebase/firebase.init";
 
-const customerRoles: UserRole[] = ["customer"];
 type ProductFilter = "all" | "inStock" | "favorites";
+type GuestAction = "cart" | "wishlist" | "favorites" | "review";
 
 const artworkPalettes = [
   { background: "#e3f7ef", accent: "#48ad7d", detail: "#b4e5cf" },
@@ -134,19 +139,22 @@ function QuantityControl({
   onDecrease,
   onIncrease,
   compact = false,
+  wide = false,
 }: {
   quantity: number;
   onDecrease: () => void;
   onIncrease: () => void;
   compact?: boolean;
+  wide?: boolean;
 }) {
   return (
-    <View style={[styles.quantityControl, compact && styles.compactQuantityControl]}>
+    <View style={[styles.quantityControl, compact && styles.compactQuantityControl, wide && styles.quickViewQuantity]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Remove one from cart"
+        disabled={quantity <= 0}
         onPress={onDecrease}
-        style={styles.quantityButton}
+        style={[styles.quantityButton, quantity <= 0 && styles.quantityButtonDisabled]}
       >
         <AppIcon name="Minus" size={14} color={palette.emeraldDark} />
       </Pressable>
@@ -168,6 +176,7 @@ function MedicineCard({
   index,
   quantity,
   isFavorite,
+  canUseCustomerFeatures,
   onOpen,
   onToggleFavorite,
   onAdd,
@@ -178,6 +187,7 @@ function MedicineCard({
   index: number;
   quantity: number;
   isFavorite: boolean;
+  canUseCustomerFeatures: boolean;
   onOpen: () => void;
   onToggleFavorite: () => void;
   onAdd: () => void;
@@ -212,20 +222,22 @@ function MedicineCard({
         <View style={[styles.stockBadgeDot, !medicine.inStock && styles.stockBadgeDotUnavailable]} />
         <Text style={styles.stockBadgeText}>{medicine.inStock ? "In stock" : "Unavailable"}</Text>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={isFavorite ? `Remove ${medicine.name} from favorites` : `Add ${medicine.name} to favorites`}
-        accessibilityState={{ selected: isFavorite }}
-        onPress={onToggleFavorite}
-        style={({ pressed }) => [styles.favoriteButton, pressed && styles.pressed]}
-      >
-        <AppIcon
-          name="Heart"
-          size={18}
-          color={isFavorite ? "#d64c5d" : palette.muted}
-          fill={isFavorite ? "#d64c5d" : "none"}
-        />
-      </Pressable>
+      {canUseCustomerFeatures ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isFavorite ? `Remove ${medicine.name} from favorites` : `Add ${medicine.name} to favorites`}
+          accessibilityState={{ selected: isFavorite }}
+          onPress={onToggleFavorite}
+          style={({ pressed }) => [styles.favoriteButton, pressed && styles.pressed]}
+        >
+          <AppIcon
+            name="Heart"
+            size={18}
+            color={isFavorite ? "#d64c5d" : palette.muted}
+            fill={isFavorite ? "#d64c5d" : "none"}
+          />
+        </Pressable>
+      ) : null}
 
       <View style={styles.productInfo}>
         <Pressable
@@ -237,7 +249,7 @@ function MedicineCard({
         </Pressable>
         {manufacturer ? <Text numberOfLines={1} style={styles.productManufacturer}>{manufacturer}</Text> : null}
         <Text style={styles.productCategory}>{category}</Text>
-        {rating !== null || reviewCount !== null ? (
+        {(rating !== null && rating > 0) || (reviewCount !== null && reviewCount > 0) ? (
           <View style={styles.ratingRow}>
             <AppIcon name="Star" size={13} color="#f4af24" fill="#f4af24" />
             <Text style={styles.ratingText}>{rating?.toFixed(1) || "—"}</Text>
@@ -264,34 +276,38 @@ function MedicineCard({
         ) : null}
 
         <View style={styles.cardActions}>
-          {quantity > 0 ? (
-            <QuantityControl
-              compact
-              quantity={quantity}
-              onDecrease={onDecrease}
-              onIncrease={onIncrease}
-            />
+          {canUseCustomerFeatures ? (
+            <>
+              {quantity > 0 ? (
+                <QuantityControl
+                  compact
+                  quantity={quantity}
+                  onDecrease={onDecrease}
+                  onIncrease={onIncrease}
+                />
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={!medicine.inStock}
+                onPress={onAdd}
+                style={({ pressed }) => [
+                  styles.addButton,
+                  styles.cardAddButton,
+                  !medicine.inStock && styles.disabledAddButton,
+                  pressed && medicine.inStock && styles.pressed,
+                ]}
+              >
+                <AppIcon
+                  name="ShoppingCart"
+                  size={14}
+                  color={medicine.inStock ? palette.emeraldDark : "#89928e"}
+                />
+                <Text style={[styles.addButtonText, !medicine.inStock && styles.disabledAddText]}>
+                  {medicine.inStock ? (quantity > 0 ? "Add one more" : "Add to cart") : "Unavailable"}
+                </Text>
+              </Pressable>
+            </>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            disabled={!medicine.inStock}
-            onPress={onAdd}
-            style={({ pressed }) => [
-              styles.addButton,
-              styles.cardAddButton,
-              !medicine.inStock && styles.disabledAddButton,
-              pressed && medicine.inStock && styles.pressed,
-            ]}
-          >
-            <AppIcon
-              name="ShoppingCart"
-              size={14}
-              color={medicine.inStock ? palette.emeraldDark : "#89928e"}
-            />
-            <Text style={[styles.addButtonText, !medicine.inStock && styles.disabledAddText]}>
-              {medicine.inStock ? (quantity > 0 ? "Add one more" : "Add to cart") : "Unavailable"}
-            </Text>
-          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Quick view ${medicine.name}`}
@@ -309,23 +325,60 @@ function MedicineCard({
 
 function CustomerShop() {
   const { width } = useWindowDimensions();
+  const { category: categoryParam, guestAction, guestIntentId, medicineId } = useLocalSearchParams<{
+    category?: string;
+    guestAction?: string;
+    guestIntentId?: string;
+    medicineId?: string;
+  }>();
   const [medicines, setMedicines] = useState<ShopMedicine[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ProductFilter>("all");
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("All categories");
   const {
     cart,
     wishlist: favorites,
     persistenceError,
+    customerRole,
     toggleWishlist,
     updateQuantity,
   } = useCart();
   const [selectedMedicine, setSelectedMedicine] = useState<ShopMedicine | null>(null);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-  const [quickViewTab, setQuickViewTab] = useState<"Details" | "Usage & Dosage" | "Side Effects" | "Reviews">("Details");
+  const [productReviews, setProductReviews] = useState<ProductReviewsResponse | null>(null);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [reviewNotice, setReviewNotice] = useState("");
+  const [reviewRating, setReviewRating] = useState(0);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [cartVisible, setCartVisible] = useState(false);
+  const [authPromptVisible, setAuthPromptVisible] = useState(false);
+  const [pendingAuthIntent, setPendingAuthIntent] = useState<{
+    action: GuestAction;
+    medicineId?: string;
+  } | null>(null);
+  const handledIntentRef = useRef<string | null>(null);
+  const isGuest = !auth.currentUser;
+  const canUseCustomerFeatures = isGuest || customerRole === "customer";
+
+  const requestGuestAuth = (action: GuestAction, targetMedicineId?: string) => {
+    setPendingAuthIntent({ action, ...(targetMedicineId ? { medicineId: targetMedicineId } : {}) });
+    setAuthPromptVisible(true);
+  };
+  const startGuestAuth = (destination: "login" | "signup") => {
+    if (!pendingAuthIntent) return;
+    const params = {
+      guestAction: pendingAuthIntent.action,
+      guestIntentId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      ...(pendingAuthIntent.medicineId ? { medicineId: pendingAuthIntent.medicineId } : {}),
+    };
+    setAuthPromptVisible(false);
+    router.push({ pathname: destination === "login" ? "/login" : "/signup", params } as never);
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -351,17 +404,137 @@ function CustomerShop() {
     };
   }, [reloadCount]);
 
+  useEffect(() => {
+    const action = guestAction === "cart" || guestAction === "wishlist" || guestAction === "favorites" || guestAction === "review"
+      ? guestAction
+      : null;
+    if (!action || !guestIntentId || auth.currentUser) return;
+    setPendingAuthIntent({ action, ...(medicineId ? { medicineId } : {}) });
+    setAuthPromptVisible(true);
+  }, [guestAction, guestIntentId, medicineId]);
+
+  useEffect(() => {
+    if (!auth.currentUser || customerRole !== "customer" || !guestIntentId || !medicines.length || handledIntentRef.current === guestIntentId) return;
+    if (guestAction !== "cart" && guestAction !== "wishlist" && guestAction !== "favorites" && guestAction !== "review") return;
+    const targetMedicine = medicineId
+      ? medicines.find((medicine) => medicine.id === medicineId)
+      : undefined;
+    if (medicineId && !targetMedicine) return;
+
+    handledIntentRef.current = guestIntentId;
+    if (targetMedicine) setSelectedMedicine(targetMedicine);
+    if (guestAction === "cart" && targetMedicine?.inStock) updateQuantity(targetMedicine.id, 1);
+    else if (guestAction === "wishlist" && targetMedicine) toggleWishlist(targetMedicine.id);
+    else if (guestAction === "favorites") setFilter("favorites");
+    else if (guestAction === "cart") setCartVisible(true);
+    setAuthPromptVisible(false);
+    router.setParams({
+      guestAction: undefined,
+      guestIntentId: undefined,
+      medicineId: undefined,
+    } as never);
+  }, [customerRole, guestAction, guestIntentId, medicineId, medicines, toggleWishlist, updateQuantity]);
+
+  useEffect(() => {
+    if (customerRole === "staff" || customerRole === "admin") {
+      setCartVisible(false);
+      setAuthPromptVisible(false);
+      setFilter("all");
+    }
+  }, [customerRole]);
+
+  useEffect(() => {
+    let active = true;
+    setProductReviews(null);
+    setReviewsLoading(false);
+    setReviewError("");
+    setReviewNotice("");
+    setReviewRating(0);
+    setReviewComment("");
+
+    if (!selectedMedicine) return () => { active = false; };
+    const loadReviews = async () => {
+      const user = auth.currentUser;
+      if (!user || customerRole !== "customer") {
+        setProductReviews({
+          averageRating: getMedicineNumber(selectedMedicine, ["rating", "averageRating"]),
+          reviewCount: getMedicineReviewCount(selectedMedicine) || 0,
+          reviews: [],
+          ownReview: null,
+        });
+        return;
+      }
+      setReviewsLoading(true);
+      try {
+        const result = await getProductReviews(await user.getIdToken(), selectedMedicine.id);
+        if (!active) return;
+        setProductReviews(result);
+        setReviewRating(result.ownReview?.rating || 0);
+        setReviewComment(result.ownReview?.comment || "");
+      } catch (error) {
+        if (active) setReviewError(error instanceof Error ? error.message : "Unable to load product reviews.");
+      } finally {
+        if (active) setReviewsLoading(false);
+      }
+    };
+    void loadReviews();
+    return () => { active = false; };
+  }, [customerRole, selectedMedicine?.id]);
+
   const visibleMedicines = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
     return medicines.filter((medicine) => {
-      if (normalizedQuery && !medicine.name.toLocaleLowerCase().includes(normalizedQuery)) {
+      const searchableFields = [
+        medicine.name,
+        getMedicineText(medicine, ["genericName", "generic", "composition"]),
+        getMedicineText(medicine, ["brandName", "brand"]),
+        getMedicineText(medicine, ["manufacturer", "manufacturerName", "company"]),
+        getMedicineText(medicine, ["category", "type"]),
+      ].filter((field): field is string => Boolean(field));
+      if (normalizedQuery && !searchableFields.some((field) => field.toLocaleLowerCase().includes(normalizedQuery))) {
         return false;
       }
       if (filter === "inStock" && !medicine.inStock) return false;
-      if (filter === "favorites" && !favorites.has(medicine.id)) return false;
+      if (filter === "favorites" && (!canUseCustomerFeatures || !favorites.has(medicine.id))) return false;
+      const category = getMedicineText(medicine, ["category", "type"]) || "Other";
+      if (selectedCategoryFilter !== "All categories" && category !== selectedCategoryFilter) return false;
       return true;
     });
-  }, [filter, favorites, medicines, query]);
+  }, [filter, favorites, medicines, query, selectedCategoryFilter, canUseCustomerFeatures]);
+  const categories = useMemo(() => [
+    "All categories",
+    ...new Set(medicines.map((medicine) => getMedicineText(medicine, ["category", "type"]) || "Other")),
+  ], [medicines]);
+  useEffect(() => {
+    if (categoryParam && categories.includes(categoryParam)) {
+      setSelectedCategoryFilter(categoryParam);
+    }
+  }, [categoryParam, categories]);
+
+  const addToCart = (targetMedicineId: string) => {
+    if (!auth.currentUser) {
+      requestGuestAuth("cart", targetMedicineId);
+      return;
+    }
+    if (customerRole !== "customer") return;
+    updateQuantity(targetMedicineId, 1);
+  };
+  const toggleFavorite = (targetMedicineId: string) => {
+    if (!auth.currentUser) {
+      requestGuestAuth("wishlist", targetMedicineId);
+      return;
+    }
+    if (customerRole !== "customer") return;
+    toggleWishlist(targetMedicineId);
+  };
+  const openCart = () => {
+    if (!auth.currentUser) {
+      requestGuestAuth("cart");
+      return;
+    }
+    if (customerRole !== "customer") return;
+    setCartVisible(true);
+  };
 
   const cartCount = Object.values(cart).reduce((total, quantity) => total + quantity, 0);
   const cartMedicines = medicines.filter((medicine) => cart[medicine.id] > 0);
@@ -395,6 +568,9 @@ function CustomerShop() {
   const selectedManufacturer = selectedMedicine
     ? getMedicineText(selectedMedicine, ["manufacturer", "manufacturerName", "brandName", "brand"])
     : null;
+  const selectedCategory = selectedMedicine
+    ? getMedicineText(selectedMedicine, ["category", "type"])
+    : null;
   const selectedStrength = selectedMedicine ? getMedicineText(selectedMedicine, ["strength"]) : null;
   const selectedDosageForm = selectedMedicine
     ? getMedicineText(selectedMedicine, ["dosageForm", "form"])
@@ -406,8 +582,49 @@ function CustomerShop() {
 
   const openMedicine = (medicine: ShopMedicine) => {
     setSelectedImageIndex(0);
-    setQuickViewTab("Details");
     setSelectedMedicine(medicine);
+  };
+  const saveReview = async () => {
+    if (!selectedMedicine || reviewSubmitting || customerRole !== "customer") return;
+    const comment = reviewComment.trim();
+    if (reviewRating < 1 || reviewRating > 5) {
+      setReviewError("Choose a star rating before submitting your review.");
+      return;
+    }
+    if (comment.length < 5 || comment.length > 1000) {
+      setReviewError("Write a review between 5 and 1000 characters.");
+      return;
+    }
+
+    const user = auth.currentUser;
+    if (!user) {
+      setReviewError("Sign in again to submit your review.");
+      return;
+    }
+    setReviewSubmitting(true);
+    setReviewError("");
+    setReviewNotice("");
+    try {
+      const result = await submitProductReview(
+        await user.getIdToken(),
+        selectedMedicine.id,
+        { rating: reviewRating, comment },
+      );
+      setProductReviews(result);
+      setReviewRating(result.ownReview?.rating || reviewRating);
+      setReviewComment(result.ownReview?.comment || comment);
+      setReviewNotice("Your review has been saved.");
+      setMedicines((current) => current.map((medicine) => medicine.id === selectedMedicine.id
+        ? { ...medicine, rating: result.averageRating, averageRating: result.averageRating, reviewCount: result.reviewCount }
+        : medicine));
+      setSelectedMedicine((current) => current?.id === selectedMedicine.id
+        ? { ...current, rating: result.averageRating, averageRating: result.averageRating, reviewCount: result.reviewCount }
+        : current);
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : "Unable to save your review.");
+    } finally {
+      setReviewSubmitting(false);
+    }
   };
   const columnBasis = width < 520 ? "100%" : width < 900 ? "47%" : "31%";
 
@@ -422,27 +639,31 @@ function CustomerShop() {
           <View style={styles.header}>
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.replace("/customer-dashboard")}
+              onPress={() => router.replace(
+                !auth.currentUser ? "/" : customerRole === "customer" ? "/customer-dashboard" : "/dashboard",
+              )}
               style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
             >
               <AppIcon name="ArrowLeft" size={18} color={palette.emeraldDark} />
               <Text style={styles.backLabel}>Home</Text>
             </Pressable>
             <Text style={styles.headerBrand}>PharmaCare</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Open cart, ${cartCount} items`}
-              onPress={() => setCartVisible(true)}
-              style={({ pressed }) => [styles.cartButton, pressed && styles.pressed]}
-            >
-              <AppIcon name="ShoppingCart" size={17} color={palette.emeraldDark} />
-              <Text style={styles.cartLabel}>Cart</Text>
-              {cartCount > 0 ? (
-                <View style={styles.cartBadge}>
-                  <Text style={styles.cartBadgeText}>{cartCount}</Text>
-                </View>
-              ) : null}
-            </Pressable>
+            {canUseCustomerFeatures ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Open cart, ${cartCount} items`}
+                onPress={openCart}
+                style={({ pressed }) => [styles.cartButton, pressed && styles.pressed]}
+              >
+                <AppIcon name="ShoppingCart" size={17} color={palette.emeraldDark} />
+                <Text style={styles.cartLabel}>Cart</Text>
+                {cartCount > 0 ? (
+                  <View style={styles.cartBadge}>
+                    <Text style={styles.cartBadgeText}>{cartCount}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            ) : <View style={styles.cartButton} />}
           </View>
 
           <View style={styles.content}>
@@ -489,12 +710,36 @@ function CustomerShop() {
               <View style={styles.filters}>
                 <FilterButton label="All medicines" selected={filter === "all"} onPress={() => setFilter("all")} />
                 <FilterButton label="In stock" selected={filter === "inStock"} onPress={() => setFilter("inStock")} />
-                <FilterButton label="Favorites" selected={filter === "favorites"} onPress={() => setFilter("favorites")} />
+                {canUseCustomerFeatures ? (
+                  <FilterButton
+                    label="Favorites"
+                    selected={filter === "favorites"}
+                    onPress={() => {
+                      if (isGuest) requestGuestAuth("favorites");
+                      else setFilter("favorites");
+                    }}
+                  />
+                ) : null}
               </View>
               <Text style={styles.resultCount}>
                 {loading ? " " : `${visibleMedicines.length} ${visibleMedicines.length === 1 ? "item" : "items"}`}
               </Text>
             </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.categoryFilters}
+            >
+              {categories.map((category) => (
+                <FilterButton
+                  key={category}
+                  label={category}
+                  selected={selectedCategoryFilter === category}
+                  onPress={() => setSelectedCategoryFilter(category)}
+                />
+              ))}
+            </ScrollView>
 
             {loading ? (
               <View style={styles.stateCard}>
@@ -525,6 +770,8 @@ function CustomerShop() {
                 <Text style={styles.stateTitle}>
                   {filter === "favorites"
                     ? "No favorites yet"
+                    : selectedCategoryFilter !== "All categories"
+                      ? "No medicines in this category"
                     : query
                       ? "No medicines found"
                       : "The shop is not stocked yet"}
@@ -532,6 +779,8 @@ function CustomerShop() {
                 <Text style={styles.stateCopy}>
                   {filter === "favorites"
                     ? "Tap the heart on a medicine card to save it here."
+                    : selectedCategoryFilter !== "All categories"
+                      ? "Choose another category or browse all medicines."
                     : query
                       ? "Try another search or clear the search field."
                       : "The pharmacy has not added any medicines to the catalog yet. Please check back later."}
@@ -553,9 +802,10 @@ function CustomerShop() {
                         index={originalIndex}
                         quantity={cart[medicine.id] || 0}
                         isFavorite={favorites.has(medicine.id)}
+                        canUseCustomerFeatures={canUseCustomerFeatures}
                         onOpen={() => openMedicine(medicine)}
-                        onToggleFavorite={() => toggleWishlist(medicine.id)}
-                        onAdd={() => updateQuantity(medicine.id, 1)}
+                        onToggleFavorite={() => toggleFavorite(medicine.id)}
+                        onAdd={() => addToCart(medicine.id)}
                         onDecrease={() => updateQuantity(medicine.id, -1)}
                         onIncrease={() => updateQuantity(medicine.id, 1)}
                       />
@@ -585,225 +835,360 @@ function CustomerShop() {
         transparent
         visible={selectedMedicine !== null}
         animationType="fade"
-        onRequestClose={() => setSelectedMedicine(null)}
+        onRequestClose={() => {
+          if (!reviewSubmitting) setSelectedMedicine(null);
+        }}
       >
         <View style={[styles.modalRoot, width < 600 && styles.modalRootCompact]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close medicine details"
+            disabled={reviewSubmitting}
             onPress={() => setSelectedMedicine(null)}
             style={styles.modalBackdrop}
           />
           {selectedMedicine ? (
             <View style={[styles.dialog, styles.quickViewDialog, width < 700 && styles.quickViewDialogCompact]}>
-              <View style={styles.dialogHeader}>
-                <Text style={styles.dialogTitle}>Quick view</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Close"
-                  onPress={() => setSelectedMedicine(null)}
-                  style={styles.closeButton}
-                >
-                  <AppIcon name="X" size={17} color={palette.muted} />
-                </Pressable>
-              </View>
               <ScrollView
                 style={styles.quickViewScroll}
                 contentContainerStyle={styles.quickViewContent}
                 showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
               >
-                <View style={[styles.quickViewTop, width < 700 && styles.quickViewTopCompact]}>
-                  <View style={[styles.galleryColumn, width < 700 && styles.galleryColumnCompact]}>
-                    <View style={styles.quickViewImageFrame}>
-                      <MedicineArtwork
-                        name={selectedMedicine.name}
-                        index={Math.max(0, medicines.findIndex((item) => item.id === selectedMedicine.id))}
-                        imageUri={selectedImageUri}
-                        large
-                      />
+                <View style={styles.quickViewImageFrame}>
+                  <MedicineArtwork
+                    name={selectedMedicine.name}
+                    index={Math.max(0, medicines.findIndex((item) => item.id === selectedMedicine.id))}
+                    imageUri={selectedImageUri}
+                    large
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Close product quick view"
+                    disabled={reviewSubmitting}
+                    onPress={() => setSelectedMedicine(null)}
+                    style={[styles.closeButton, styles.quickViewClose]}
+                  >
+                    <AppIcon name="X" size={17} color={palette.text} />
+                  </Pressable>
+                  {selectedImages.length > 1 ? (
+                    <View style={styles.imageDots}>
+                      {selectedImages.map((uri, imageIndex) => (
+                        <Pressable
+                          key={`${uri}-${imageIndex}`}
+                          accessibilityRole="button"
+                          accessibilityLabel={`View product image ${imageIndex + 1}`}
+                          onPress={() => setSelectedImageIndex(imageIndex)}
+                          style={[
+                            styles.imageDot,
+                            selectedImageIndex === imageIndex && styles.imageDotSelected,
+                          ]}
+                        />
+                      ))}
                     </View>
-                    {selectedImages.length > 1 ? (
-                      <View style={styles.thumbnailRow}>
-                        {selectedImages.map((uri, imageIndex) => (
+                  ) : null}
+                </View>
+
+                <Text style={styles.detailName}>{selectedMedicine.name}</Text>
+                {selectedManufacturer || selectedStrength || selectedDosageForm || selectedCategory ? (
+                  <Text style={styles.detailManufacturer}>
+                    {[selectedManufacturer || selectedCategory, selectedStrength, selectedDosageForm].filter(Boolean).join(" · ")}
+                  </Text>
+                ) : null}
+                <View style={styles.productSummaryRow}>
+                  <View style={styles.productRatingSummary}>
+                    <AppIcon name="Star" size={15} color="#f4af24" fill="#f4af24" />
+                    <Text style={styles.productRatingText}>
+                      {selectedRating !== null ? selectedRating.toFixed(1) : "New"}
+                    </Text>
+                    <Text style={styles.productReviewCount}>
+                      {selectedReviewCount ? `(${selectedReviewCount} reviews)` : "No reviews"}
+                    </Text>
+                  </View>
+                  <View style={styles.stockSummary}>
+                    <AppIcon
+                      name="CircleCheck"
+                      size={15}
+                      color={selectedMedicine.inStock ? palette.emerald : palette.muted}
+                    />
+                    <Text style={[styles.stockSummaryText, !selectedMedicine.inStock && styles.unavailableText]}>
+                      {selectedMedicine.inStock ? "In Stock" : "Unavailable"}
+                    </Text>
+                  </View>
+                </View>
+
+                {selectedPrice !== null ? (
+                  <View style={styles.detailPriceRow}>
+                    <Text style={styles.detailPrice}>৳ {selectedPrice.toFixed(2)}</Text>
+                    {selectedOldPrice !== null && selectedOldPrice > selectedPrice ? (
+                      <Text style={styles.oldPrice}>৳ {selectedOldPrice.toFixed(2)}</Text>
+                    ) : null}
+                    {selectedDiscountPercent !== null && selectedDiscountPercent > 0 ? (
+                      <Text style={styles.discountBadge}>{Math.round(selectedDiscountPercent)}% OFF</Text>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                <View style={styles.aboutSection}>
+                  <View style={styles.sectionHeading}>
+                    <AppIcon name="Info" size={16} color={palette.emerald} />
+                    <Text style={styles.sectionTitle}>About this product</Text>
+                  </View>
+                  <Text style={styles.detailDescription}>
+                    {selectedDescription || "Product details have not been added yet. Ask a pharmacist if you need more information."}
+                  </Text>
+                  {selectedDetails.length > 0 ? (
+                    <View style={styles.productFacts}>
+                      {selectedDetails.map(([label, value]) => (
+                        <View key={label} style={styles.productFactRow}>
+                          <Text style={styles.productFactLabel}>{label}</Text>
+                          <Text style={styles.productFactValue}>{value}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                  {getMedicineText(selectedMedicine, ["usage", "dosage", "directions", "howToUse", "instructions"]) ? (
+                    <View style={styles.safetyInfo}>
+                      <Text style={styles.safetyInfoTitle}>Usage & dosage</Text>
+                      <Text style={styles.safetyInfoCopy}>
+                        {getMedicineText(selectedMedicine, ["usage", "dosage", "directions", "howToUse", "instructions"])}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {getMedicineText(selectedMedicine, ["sideEffects", "sideEffect", "warnings", "precautions"]) ? (
+                    <View style={styles.safetyInfo}>
+                      <Text style={styles.safetyInfoTitle}>Warnings & side effects</Text>
+                      <Text style={styles.safetyInfoCopy}>
+                        {getMedicineText(selectedMedicine, ["sideEffects", "sideEffect", "warnings", "precautions"])}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                <View style={styles.reviewSection}>
+                  <View style={styles.reviewSectionHeading}>
+                    <View>
+                      <Text style={styles.sectionTitle}>Customer reviews</Text>
+                      <Text style={styles.reviewSectionSubtitle}>
+                        {productReviews?.reviewCount || 0} customer {productReviews?.reviewCount === 1 ? "review" : "reviews"}
+                      </Text>
+                    </View>
+                    <View style={styles.reviewAverage}>
+                      <AppIcon name="Star" size={15} color="#f4af24" fill="#f4af24" />
+                      <Text style={styles.reviewAverageText}>
+                        {productReviews?.averageRating?.toFixed(1) || "—"}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {reviewsLoading ? (
+                    <ActivityIndicator color={palette.emeraldDark} />
+                  ) : productReviews?.reviews.length ? (
+                    productReviews.reviews.map((review) => (
+                      <View key={review.id} style={styles.reviewCard}>
+                        <View style={styles.reviewCardHeader}>
+                          <Text style={styles.reviewCustomerName}>{review.customerName}</Text>
+                          <View style={styles.reviewRating}>
+                            <AppIcon name="Star" size={13} color="#f4af24" fill="#f4af24" />
+                            <Text style={styles.reviewRatingText}>{review.rating}.0</Text>
+                          </View>
+                        </View>
+                        <Text style={styles.reviewDate}>{new Date(review.createdAt).toLocaleDateString()}</Text>
+                        <Text style={styles.reviewComment}>{review.comment}</Text>
+                      </View>
+                    ))
+                  ) : (
+                    <Text style={styles.emptyDetailText}>
+                      {isGuest && (productReviews?.reviewCount || 0) > 0
+                        ? "Sign in to read customer comments."
+                        : !isGuest && customerRole !== "customer"
+                          ? "Customer review details are available to customer accounts."
+                          : "No reviews yet. Be the first to share your experience."}
+                    </Text>
+                  )}
+
+                  {isGuest ? (
+                    <View style={styles.writeReview}>
+                      <Text style={styles.writeReviewTitle}>Have you tried this product?</Text>
+                      <Text style={styles.reviewHint}>Sign in to write a review and help other customers.</Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => requestGuestAuth("review", selectedMedicine.id)}
+                        style={styles.reviewSubmitButton}
+                      >
+                        <Text style={styles.reviewSubmitText}>Login to review</Text>
+                      </Pressable>
+                    </View>
+                  ) : customerRole === "customer" ? (
+                    <View style={styles.writeReview}>
+                      <Text style={styles.writeReviewTitle}>
+                        {productReviews?.ownReview ? "Update your review" : "Write a review"}
+                      </Text>
+                      <View style={styles.ratingPicker}>
+                        {[1, 2, 3, 4, 5].map((rating) => (
                           <Pressable
-                            key={`${uri}-${imageIndex}`}
+                            key={rating}
                             accessibilityRole="button"
-                            accessibilityLabel={`View product image ${imageIndex + 1}`}
-                            onPress={() => setSelectedImageIndex(imageIndex)}
-                            style={[
-                              styles.thumbnailButton,
-                              selectedImageIndex === imageIndex && styles.thumbnailButtonSelected,
-                            ]}
+                            accessibilityLabel={`Rate ${rating} out of 5`}
+                            accessibilityState={{ selected: reviewRating === rating }}
+                            onPress={() => {
+                              setReviewRating(rating);
+                              setReviewError("");
+                            }}
+                            hitSlop={5}
+                            style={styles.ratingPickerButton}
                           >
-                            <Image source={{ uri }} resizeMode="contain" style={styles.thumbnailImage} />
+                            <AppIcon
+                              name="Star"
+                              size={24}
+                              color={reviewRating >= rating ? "#f4af24" : "#cbd5d0"}
+                              fill={reviewRating >= rating ? "#f4af24" : "none"}
+                            />
                           </Pressable>
                         ))}
                       </View>
-                    ) : null}
-                  </View>
-
-                  <View style={styles.quickViewInfo}>
-                    <View style={[styles.stockBadge, styles.detailStockBadge, !selectedMedicine.inStock && styles.stockBadgeUnavailable]}>
-                      <View style={[styles.stockBadgeDot, !selectedMedicine.inStock && styles.stockBadgeDotUnavailable]} />
-                      <Text style={styles.stockBadgeText}>
-                        {selectedMedicine.inStock ? "In stock" : "Unavailable"}
-                      </Text>
-                    </View>
-                    <Text style={styles.detailName}>{selectedMedicine.name}</Text>
-                    {selectedManufacturer ? (
-                      <Text style={styles.detailManufacturer}>{selectedManufacturer}</Text>
-                    ) : null}
-                    {selectedRating !== null || selectedReviewCount !== null ? (
-                      <View style={styles.ratingRow}>
-                        <AppIcon name="Star" size={13} color="#f4af24" fill="#f4af24" />
-                        <Text style={styles.ratingText}>{selectedRating?.toFixed(1) || "—"}</Text>
-                        {selectedReviewCount !== null ? (
-                          <Text style={styles.reviewCount}>({selectedReviewCount} reviews)</Text>
-                        ) : null}
-                      </View>
-                    ) : null}
-                    {selectedPrice !== null ? (
-                      <View style={styles.detailPriceRow}>
-                        <Text style={styles.detailPrice}>৳ {selectedPrice.toFixed(2)}</Text>
-                        {selectedOldPrice !== null && selectedOldPrice > selectedPrice ? (
-                          <Text style={styles.oldPrice}>৳ {selectedOldPrice.toFixed(2)}</Text>
-                        ) : null}
-                        {selectedDiscountPercent !== null && selectedDiscountPercent > 0 ? (
-                          <Text style={styles.discountBadge}>{Math.round(selectedDiscountPercent)}% OFF</Text>
-                        ) : null}
-                      </View>
-                    ) : null}
-                    {selectedDescription ? (
-                      <Text style={styles.detailDescription}>{selectedDescription}</Text>
-                    ) : null}
-
-                    {selectedStrength || selectedDosageForm || selectedPackSize ? (
-                      <View style={styles.factGrid}>
-                        {[
-                          ["Strength", selectedStrength],
-                          ["Dosage form", selectedDosageForm],
-                          ["Pack size", selectedPackSize],
-                        ].filter((fact): fact is [string, string] => fact[1] !== null).map(([label, value]) => (
-                          <View key={label} style={styles.factItem}>
-                            <View style={styles.factIcon}>
-                              <AppIcon
-                                name={label === "Strength" ? "Pill" : label === "Pack size" ? "Package" : "Clock3"}
-                                size={14}
-                                color={palette.emeraldDark}
-                              />
-                            </View>
-                            <View style={styles.factCopy}>
-                              <Text style={styles.factValue}>{value}</Text>
-                              <Text style={styles.factLabel}>{label}</Text>
-                            </View>
-                          </View>
-                        ))}
-                      </View>
-                    ) : null}
-                  </View>
-                </View>
-
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.quickViewTabs}
-                  contentContainerStyle={styles.quickViewTabsContent}
-                >
-                  {(["Details", "Usage & Dosage", "Side Effects", "Reviews"] as const).map((tab) => (
-                    <Pressable
-                      key={tab}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: quickViewTab === tab }}
-                      onPress={() => setQuickViewTab(tab)}
-                      style={[styles.quickViewTab, quickViewTab === tab && styles.quickViewTabSelected]}
-                    >
-                      <Text style={[styles.quickViewTabText, quickViewTab === tab && styles.quickViewTabTextSelected]}>
-                        {tab}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-
-                <View style={styles.detailPanel}>
-                  {quickViewTab === "Details" ? (
-                    selectedDetails.length > 0 ? selectedDetails.map(([label, value]) => (
-                      <View key={label} style={styles.detailRow}>
-                        <Text style={styles.detailRowLabel}>{label}</Text>
-                        <Text style={styles.detailRowValue}>{value}</Text>
-                      </View>
-                    )) : (
-                      <Text style={styles.emptyDetailText}>Additional product information has not been added to this listing yet.</Text>
-                    )
-                  ) : quickViewTab === "Usage & Dosage" ? (
-                    <Text style={styles.emptyDetailText}>
-                      {getMedicineText(selectedMedicine, ["usage", "dosage", "directions", "howToUse", "instructions"]) ||
-                        "Follow the product label and consult a pharmacist for guidance on use."}
-                    </Text>
-                  ) : quickViewTab === "Side Effects" ? (
-                    <Text style={styles.emptyDetailText}>
-                      {getMedicineText(selectedMedicine, ["sideEffects", "sideEffect", "warnings", "precautions"]) ||
-                        "Refer to the product leaflet and ask a pharmacist about possible side effects or precautions."}
-                    </Text>
-                  ) : (
-                    <View style={styles.reviewsPanel}>
-                      {selectedRating !== null ? (
-                        <View style={styles.reviewsSummary}>
-                          <AppIcon name="Star" size={14} color="#f4af24" fill="#f4af24" />
-                          <Text style={styles.reviewsSummaryText}>
-                            {selectedRating.toFixed(1)}
-                            {selectedReviewCount !== null ? ` · ${selectedReviewCount} reviews` : ""}
+                      <TextInput
+                        accessibilityLabel="Your product review"
+                        multiline
+                        maxLength={1000}
+                        placeholder="Share your experience with this product"
+                        placeholderTextColor={palette.muted}
+                        value={reviewComment}
+                        onChangeText={(value) => {
+                          setReviewComment(value);
+                          setReviewError("");
+                        }}
+                        style={styles.reviewInput}
+                        textAlignVertical="top"
+                      />
+                      <Text style={styles.reviewHint}>5–1000 characters. Your review can be edited later.</Text>
+                      {reviewError ? <Text style={styles.reviewError}>{reviewError}</Text> : null}
+                      {reviewNotice ? <Text style={styles.reviewNotice}>{reviewNotice}</Text> : null}
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={reviewSubmitting || reviewsLoading}
+                        onPress={() => void saveReview()}
+                        style={[styles.reviewSubmitButton, (reviewSubmitting || reviewsLoading) && styles.reviewSubmitDisabled]}
+                      >
+                        {reviewSubmitting ? (
+                          <ActivityIndicator color={palette.white} />
+                        ) : (
+                          <Text style={styles.reviewSubmitText}>
+                            {productReviews?.ownReview ? "Update review" : "Submit review"}
                           </Text>
-                        </View>
-                      ) : null}
-                      <Text style={styles.emptyDetailText}>
-                        {selectedReviewCount ? "Customer reviews are not available in this catalog view." : "No customer reviews have been added to this product yet."}
-                      </Text>
+                        )}
+                      </Pressable>
                     </View>
-                  )}
+                  ) : null}
                 </View>
               </ScrollView>
 
-              <View style={styles.quickViewActions}>
-                <QuantityControl
-                  compact
-                  quantity={cart[selectedMedicine.id] || 0}
-                  onDecrease={() => updateQuantity(selectedMedicine.id, -1)}
-                  onIncrease={() => updateQuantity(selectedMedicine.id, 1)}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={!selectedMedicine.inStock}
-                  onPress={() => {
-                    updateQuantity(selectedMedicine.id, 1);
-                  }}
-                  style={[styles.primaryButton, styles.quickViewAddButton, !selectedMedicine.inStock && styles.disabledAddButton]}
-                >
-                  <Text style={[styles.primaryButtonText, !selectedMedicine.inStock && styles.disabledAddText]}>
-                    {selectedMedicine.inStock ? "Add to cart" : "Unavailable"}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={favorites.has(selectedMedicine.id) ? "Remove from wishlist" : "Add to wishlist"}
-                  accessibilityState={{ selected: favorites.has(selectedMedicine.id) }}
-                  onPress={() => toggleWishlist(selectedMedicine.id)}
-                  style={[styles.wishlistButton, favorites.has(selectedMedicine.id) && styles.wishlistButtonSelected]}
-                >
-                  <View style={styles.wishlistActionContent}>
-                    <AppIcon
-                      name="Heart"
-                      size={14}
-                      color={favorites.has(selectedMedicine.id) ? "#d64c5d" : palette.emeraldDark}
-                      fill={favorites.has(selectedMedicine.id) ? "#d64c5d" : "none"}
+              {canUseCustomerFeatures ? (
+                <View style={styles.quickViewActions}>
+                  <View style={styles.quantityActionRow}>
+                    <Text style={styles.quantityActionLabel}>Quantity</Text>
+                    <QuantityControl
+                      compact
+                      wide
+                      quantity={cart[selectedMedicine.id] || 0}
+                      onDecrease={() => updateQuantity(selectedMedicine.id, -1)}
+                      onIncrease={() => addToCart(selectedMedicine.id)}
                     />
-                    <Text style={[styles.wishlistButtonText, favorites.has(selectedMedicine.id) && styles.wishlistButtonTextSelected]}>
-                      {favorites.has(selectedMedicine.id) ? "Saved" : "Wishlist"}
-                    </Text>
                   </View>
-                </Pressable>
-              </View>
+                  <View style={styles.quickViewButtonRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={!selectedMedicine.inStock}
+                      onPress={() => addToCart(selectedMedicine.id)}
+                      style={[styles.primaryButton, styles.quickViewAddButton, !selectedMedicine.inStock && styles.disabledAddButton]}
+                    >
+                      <AppIcon name="ShoppingCart" size={15} color={selectedMedicine.inStock ? palette.white : "#89928e"} />
+                      <Text style={[styles.primaryButtonText, !selectedMedicine.inStock && styles.disabledAddText]}>
+                        {selectedMedicine.inStock ? "Add to Cart" : "Unavailable"}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={favorites.has(selectedMedicine.id) ? "Remove from wishlist" : "Add to wishlist"}
+                      accessibilityState={{ selected: favorites.has(selectedMedicine.id) }}
+                      onPress={() => toggleFavorite(selectedMedicine.id)}
+                      style={[styles.wishlistButton, styles.quickViewWishlistButton, favorites.has(selectedMedicine.id) && styles.wishlistButtonSelected]}
+                    >
+                      <View style={styles.wishlistActionContent}>
+                        <AppIcon
+                          name="Heart"
+                          size={15}
+                          color={favorites.has(selectedMedicine.id) ? "#d64c5d" : palette.emeraldDark}
+                          fill={favorites.has(selectedMedicine.id) ? "#d64c5d" : "none"}
+                        />
+                        <Text style={[styles.wishlistButtonText, favorites.has(selectedMedicine.id) && styles.wishlistButtonTextSelected]}>
+                          {favorites.has(selectedMedicine.id) ? "Saved" : "Wishlist"}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : null}
             </View>
           ) : null}
+        </View>
+      </Modal>
+
+      <Modal
+        transparent
+        visible={authPromptVisible}
+        animationType="fade"
+        onRequestClose={() => setAuthPromptVisible(false)}
+      >
+        <View style={[styles.modalRoot, styles.authModalRoot]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Continue browsing without signing in"
+            onPress={() => setAuthPromptVisible(false)}
+            style={styles.modalBackdrop}
+          />
+          <View style={styles.authPromptCard}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close sign in prompt"
+              onPress={() => setAuthPromptVisible(false)}
+              style={[styles.closeButton, styles.authPromptClose]}
+            >
+              <AppIcon name="X" size={17} color={palette.muted} />
+            </Pressable>
+            <View style={styles.authPromptIcon}>
+              <AppIcon
+                name={pendingAuthIntent?.action === "wishlist" ? "Heart" : "ShoppingCart"}
+                size={23}
+                color={palette.emeraldDark}
+              />
+            </View>
+            <Text style={styles.authPromptTitle}>Your pharmacy, your way</Text>
+            <Text style={styles.authPromptCopy}>
+              Sign in or create a free account to save this selection. You can keep browsing without an account.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => startGuestAuth("login")}
+              style={styles.authLoginButton}
+            >
+              <Text style={styles.authLoginButtonText}>Login</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => startGuestAuth("signup")}
+              style={styles.authSignupButton}
+            >
+              <Text style={styles.authSignupButtonText}>Create Account</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setAuthPromptVisible(false)}
+              style={styles.continueGuestButton}
+            >
+              <Text style={styles.continueGuestText}>Continue Browsing</Text>
+            </Pressable>
+          </View>
         </View>
       </Modal>
 
@@ -933,12 +1318,7 @@ function FilterButton({
 }
 
 export default function ShopScreen() {
-  return (
-    <RoleGuard
-      allowedRoles={customerRoles}
-      render={() => <CustomerShop />}
-    />
-  );
+  return <CustomerShop />;
 }
 
 const styles = StyleSheet.create({
@@ -1145,6 +1525,10 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 7,
   },
+  categoryFilters: {
+    gap: 7,
+    paddingBottom: 8,
+  },
   filterButton: {
     minHeight: 33,
     justifyContent: "center",
@@ -1205,7 +1589,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
   },
   largeArtwork: {
-    height: 250,
+    height: 185,
     borderRadius: 12,
   },
   artworkImage: {
@@ -1510,6 +1894,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: palette.white,
   },
+  quantityButtonDisabled: {
+    opacity: 0.5,
+  },
   quantityAddButton: {
     backgroundColor: palette.emeraldDark,
   },
@@ -1595,11 +1982,97 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   modalRootCompact: {
-    padding: 8,
+    alignItems: "stretch",
+    justifyContent: "flex-end",
+    paddingHorizontal: 4,
+    paddingVertical: 4,
   },
   modalBackdrop: {
     ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(11, 34, 27, 0.42)",
+  },
+  authModalRoot: {
+    padding: 18,
+  },
+  authPromptCard: {
+    width: "100%",
+    maxWidth: 380,
+    alignItems: "center",
+    borderRadius: 22,
+    padding: 22,
+    backgroundColor: palette.white,
+    elevation: 8,
+    shadowColor: "#123129",
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+  },
+  authPromptClose: {
+    position: "absolute",
+    top: 11,
+    right: 11,
+  },
+  authPromptIcon: {
+    width: 54,
+    height: 54,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 27,
+    marginTop: 6,
+    backgroundColor: palette.mint,
+  },
+  authPromptTitle: {
+    marginTop: 14,
+    color: palette.text,
+    fontSize: 17,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  authPromptCopy: {
+    marginTop: 7,
+    color: palette.muted,
+    fontSize: 11,
+    lineHeight: 17,
+    textAlign: "center",
+  },
+  authLoginButton: {
+    minHeight: 45,
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 17,
+    borderRadius: 12,
+    backgroundColor: palette.emeraldDark,
+  },
+  authLoginButtonText: {
+    color: palette.white,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  authSignupButton: {
+    minHeight: 44,
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: palette.emerald,
+    backgroundColor: palette.white,
+  },
+  authSignupButtonText: {
+    color: palette.emeraldDark,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  continueGuestButton: {
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+  },
+  continueGuestText: {
+    color: palette.muted,
+    fontSize: 11,
+    fontWeight: "700",
   },
   dialog: {
     width: "100%",
@@ -1622,74 +2095,56 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   quickViewDialog: {
-    maxWidth: 900,
+    flex: 1,
+    maxWidth: 560,
     maxHeight: "92%",
-    padding: 18,
+    overflow: "hidden",
+    borderRadius: 24,
+    padding: 0,
   },
   quickViewDialogCompact: {
     maxWidth: 560,
     maxHeight: "96%",
-    padding: 13,
+    borderRadius: 24,
+    padding: 0,
   },
   quickViewScroll: {
-    flexShrink: 1,
+    flex: 1,
   },
   quickViewContent: {
-    paddingBottom: 8,
-  },
-  quickViewTop: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 20,
-  },
-  quickViewTopCompact: {
-    flexDirection: "column",
-    gap: 14,
-  },
-  galleryColumn: {
-    width: "40%",
-  },
-  galleryColumnCompact: {
-    width: "100%",
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 24,
   },
   quickViewImageFrame: {
+    position: "relative",
     overflow: "hidden",
-    borderRadius: 12,
+    marginBottom: 12,
+    borderRadius: 14,
     backgroundColor: palette.background,
   },
-  thumbnailRow: {
+  quickViewClose: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    zIndex: 2,
+  },
+  imageDots: {
+    position: "absolute",
+    bottom: 8,
+    alignSelf: "center",
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 9,
+    gap: 6,
   },
-  thumbnailButton: {
-    width: 52,
-    height: 45,
-    overflow: "hidden",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: palette.border,
-    padding: 3,
-    backgroundColor: palette.white,
+  imageDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "#c5d0ca",
   },
-  thumbnailButtonSelected: {
-    borderColor: palette.emerald,
-    borderWidth: 2,
-  },
-  thumbnailImage: {
-    width: "100%",
-    height: "100%",
-  },
-  quickViewInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  detailStockBadge: {
-    position: "relative",
-    top: 0,
-    left: 0,
-    alignSelf: "flex-start",
+  imageDotSelected: {
+    width: 16,
+    backgroundColor: palette.emerald,
   },
   dialogTitle: {
     color: palette.text,
@@ -1705,15 +2160,53 @@ const styles = StyleSheet.create({
     backgroundColor: palette.background,
   },
   detailName: {
-    marginTop: 8,
+    marginTop: 2,
     color: palette.text,
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: "800",
   },
   detailManufacturer: {
     marginTop: 4,
     color: palette.muted,
+    fontSize: 12,
+  },
+  productSummaryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginTop: 9,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  productRatingSummary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    minWidth: 0,
+  },
+  productRatingText: {
+    color: palette.text,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  productReviewCount: {
+    color: palette.muted,
+    fontSize: 10,
+  },
+  stockSummary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  stockSummaryText: {
+    color: palette.emeraldDark,
     fontSize: 11,
+    fontWeight: "700",
+  },
+  unavailableText: {
+    color: palette.muted,
   },
   detailPriceRow: {
     flexDirection: "row",
@@ -1729,119 +2222,222 @@ const styles = StyleSheet.create({
   detailDescription: {
     marginTop: 10,
     color: palette.muted,
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 18,
   },
-  factGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 14,
+  aboutSection: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
   },
-  factItem: {
-    minWidth: 100,
-    flex: 1,
+  sectionHeading: {
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    borderRadius: 9,
-    padding: 8,
-    backgroundColor: palette.background,
   },
-  factIcon: {
-    width: 28,
-    height: 28,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 8,
-    backgroundColor: "#d9f4e9",
-  },
-  factCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  factValue: {
+  sectionTitle: {
     color: palette.text,
-    fontSize: 10,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "800",
   },
-  factLabel: {
-    marginTop: 2,
-    color: palette.muted,
-    fontSize: 8,
+  productFacts: {
+    marginTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
   },
-  quickViewTabs: {
+  productFactRow: {
     flexDirection: "row",
-    marginTop: 16,
+    justifyContent: "space-between",
+    gap: 12,
+    paddingVertical: 7,
     borderBottomWidth: 1,
     borderBottomColor: palette.border,
   },
-  quickViewTabsContent: {
-    flexDirection: "row",
-    gap: 16,
-  },
-  quickViewTab: {
-    minHeight: 37,
-    justifyContent: "center",
-    borderBottomWidth: 2,
-    borderBottomColor: "transparent",
-  },
-  quickViewTabSelected: {
-    borderBottomColor: palette.emerald,
-  },
-  quickViewTabText: {
-    color: palette.muted,
-    fontSize: 9,
-    fontWeight: "600",
-  },
-  quickViewTabTextSelected: {
-    color: palette.emeraldDark,
-    fontWeight: "800",
-  },
-  detailPanel: {
-    minHeight: 75,
-    paddingVertical: 10,
-  },
-  detailRow: {
-    flexDirection: "row",
-    gap: 10,
-    paddingVertical: 4,
-  },
-  detailRowLabel: {
-    width: "35%",
+  productFactLabel: {
     color: palette.muted,
     fontSize: 10,
   },
-  detailRowValue: {
+  productFactValue: {
     flex: 1,
     color: palette.text,
     fontSize: 10,
+    textAlign: "right",
+  },
+  safetyInfo: {
+    marginTop: 9,
+    borderRadius: 10,
+    padding: 10,
+    backgroundColor: "#f2f8f5",
+  },
+  safetyInfoTitle: {
+    color: palette.text,
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  safetyInfoCopy: {
+    marginTop: 4,
+    color: palette.muted,
+    fontSize: 10,
+    lineHeight: 15,
   },
   emptyDetailText: {
     color: palette.muted,
     fontSize: 11,
     lineHeight: 18,
   },
-  reviewsPanel: {
-    gap: 8,
+  reviewSection: {
+    marginTop: 15,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+    gap: 10,
   },
-  reviewsSummary: {
+  reviewSectionHeading: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    justifyContent: "space-between",
   },
-  reviewsSummaryText: {
+  reviewSectionSubtitle: {
+    marginTop: 3,
+    color: palette.muted,
+    fontSize: 10,
+  },
+  reviewAverage: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  reviewAverageText: {
+    color: palette.text,
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  reviewCard: {
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: palette.border,
+    padding: 11,
+    backgroundColor: "#fbfdfc",
+  },
+  reviewCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  reviewCustomerName: {
+    color: palette.text,
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  reviewRating: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  reviewRatingText: {
+    color: palette.text,
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  reviewDate: {
+    marginTop: 3,
+    color: palette.muted,
+    fontSize: 9,
+  },
+  reviewComment: {
+    marginTop: 7,
+    color: palette.text,
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  writeReview: {
+    marginTop: 2,
+    borderRadius: 12,
+    padding: 12,
+    backgroundColor: "#f4faf7",
+  },
+  writeReviewTitle: {
+    color: palette.text,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  ratingPicker: {
+    flexDirection: "row",
+    gap: 3,
+    marginTop: 5,
+  },
+  ratingPickerButton: {
+    padding: 2,
+  },
+  reviewInput: {
+    minHeight: 86,
+    marginTop: 7,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: palette.border,
+    padding: 10,
+    color: palette.text,
+    fontSize: 11,
+    backgroundColor: palette.white,
+  },
+  reviewHint: {
+    marginTop: 5,
+    color: palette.muted,
+    fontSize: 9,
+  },
+  reviewError: {
+    marginTop: 5,
+    color: palette.red,
+    fontSize: 10,
+  },
+  reviewNotice: {
+    marginTop: 5,
+    color: palette.emeraldDark,
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  reviewSubmitButton: {
+    minHeight: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 9,
+    borderRadius: 9,
+    backgroundColor: palette.emeraldDark,
+  },
+  reviewSubmitDisabled: {
+    opacity: 0.65,
+  },
+  reviewSubmitText: {
+    color: palette.white,
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  quickViewActions: {
+    gap: 9,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: palette.white,
+  },
+  quantityActionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  quantityActionLabel: {
     color: palette.text,
     fontSize: 12,
     fontWeight: "700",
   },
-  quickViewActions: {
+  quickViewQuantity: {
+    width: 112,
+    marginTop: 0,
+  },
+  quickViewButtonRow: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderTopWidth: 1,
-    borderTopColor: palette.border,
-    paddingTop: 12,
+    gap: 9,
   },
   primaryButton: {
     minHeight: 43,
@@ -1859,7 +2455,13 @@ const styles = StyleSheet.create({
   },
   quickViewAddButton: {
     flex: 1,
+    flexDirection: "row",
+    gap: 7,
     marginTop: 0,
+  },
+  quickViewWishlistButton: {
+    flex: 1,
+    minWidth: 0,
   },
   wishlistButton: {
     minHeight: 43,

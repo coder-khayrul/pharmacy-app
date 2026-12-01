@@ -2,7 +2,9 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
+  Platform,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -29,12 +31,16 @@ function OrderResult() {
 
   useEffect(() => {
     let active = true;
+    let requestInProgress = false;
     const loadOrder = async () => {
+      if (requestInProgress) return;
       if (!orderId || !auth.currentUser) {
         setError("This order confirmation link is incomplete. Check your order history or contact the pharmacy.");
         setLoading(false);
         return;
       }
+      requestInProgress = true;
+      setError("");
       try {
         const result = await getCheckoutOrder(await auth.currentUser.getIdToken(), orderId);
         if (!active) return;
@@ -48,12 +54,20 @@ function OrderResult() {
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : "Unable to load the order.");
       } finally {
+        requestInProgress = false;
         if (active) setLoading(false);
       }
     };
     void loadOrder();
+    const appStateSubscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") void loadOrder();
+    });
+    const handleWebFocus = () => void loadOrder();
+    if (Platform.OS === "web") window.addEventListener("focus", handleWebFocus);
     return () => {
       active = false;
+      appStateSubscription.remove();
+      if (Platform.OS === "web") window.removeEventListener("focus", handleWebFocus);
     };
   }, [clearCart, from, orderId]);
 

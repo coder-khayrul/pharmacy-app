@@ -143,6 +143,21 @@ export type ShopMedicine = {
   [key: string]: unknown;
 };
 
+export type ProductReview = {
+  id: string;
+  customerName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+};
+
+export type ProductReviewsResponse = {
+  averageRating: number | null;
+  reviewCount: number;
+  reviews: ProductReview[];
+  ownReview: ProductReview | null;
+};
+
 export type CustomerCart = Record<string, number>;
 
 export type CustomerState = {
@@ -256,6 +271,85 @@ export const getShopMedicines = async (): Promise<ShopMedicine[]> => {
   }
   return data.medicines;
 };
+
+const isProductReview = (value: unknown): value is ProductReview =>
+  typeof value === "object" &&
+  value !== null &&
+  "id" in value &&
+  typeof value.id === "string" &&
+  "customerName" in value &&
+  typeof value.customerName === "string" &&
+  "rating" in value &&
+  typeof value.rating === "number" &&
+  Number.isInteger(value.rating) &&
+  value.rating >= 1 &&
+  value.rating <= 5 &&
+  "comment" in value &&
+  typeof value.comment === "string" &&
+  "createdAt" in value &&
+  typeof value.createdAt === "string";
+
+const isProductReviewsResponse = (value: unknown): value is ProductReviewsResponse =>
+  typeof value === "object" &&
+  value !== null &&
+  "averageRating" in value &&
+  (value.averageRating === null || (
+    typeof value.averageRating === "number" && Number.isFinite(value.averageRating)
+  )) &&
+  "reviewCount" in value &&
+  typeof value.reviewCount === "number" &&
+  Number.isSafeInteger(value.reviewCount) &&
+  value.reviewCount >= 0 &&
+  "reviews" in value &&
+  Array.isArray(value.reviews) &&
+  value.reviews.every(isProductReview) &&
+  "ownReview" in value &&
+  (value.ownReview === null || isProductReview(value.ownReview));
+
+const productReviewsRequest = async (
+  idToken: string,
+  medicineId: string,
+  method: "GET" | "PUT",
+  review?: { rating: number; comment: string },
+): Promise<ProductReviewsResponse> => {
+  const url = `${getApiUrl()}/shop/medicines/${encodeURIComponent(medicineId)}/reviews`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        ...(review ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(review ? { body: JSON.stringify(review) } : {}),
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? ` ${error.message}` : "";
+    throw new Error(`Cannot reach the pharmacy server at ${url}.${detail}`);
+  }
+
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = typeof data === "object" && data !== null &&
+      "message" in data && typeof data.message === "string"
+      ? data.message
+      : "Unable to load or submit this product review.";
+    throw new Error(message);
+  }
+  if (!isProductReviewsResponse(data)) {
+    throw new Error("The pharmacy server returned invalid product review data.");
+  }
+  return data;
+};
+
+export const getProductReviews = (idToken: string, medicineId: string) =>
+  productReviewsRequest(idToken, medicineId, "GET");
+
+export const submitProductReview = (
+  idToken: string,
+  medicineId: string,
+  review: { rating: number; comment: string },
+) => productReviewsRequest(idToken, medicineId, "PUT", review);
 
 const isCustomerCart = (value: unknown): value is CustomerCart =>
   typeof value === "object" &&

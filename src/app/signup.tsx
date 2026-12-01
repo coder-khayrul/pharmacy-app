@@ -1,4 +1,4 @@
-import { Link, router } from "expo-router";
+import { Link, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
     Animated,
@@ -19,6 +19,11 @@ import {
   import { completeSignup, requestSignupVerification, verifySignupCode } from "@/lib/auth";
 
 export default function SignupScreen() {
+  const { medicineId, guestAction, guestIntentId } = useLocalSearchParams<{
+    medicineId?: string;
+    guestAction?: string;
+    guestIntentId?: string;
+  }>();
   const rise = useRef(new Animated.Value(26)).current;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -30,6 +35,16 @@ export default function SignupScreen() {
   const [toast, setToast] = useState<{ message: string; kind: "error" | "success" | "info" }>({ message: "", kind: "info" });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const codeInput = useRef<TextInput>(null);
+  const returnToShop = guestAction && guestIntentId
+    ? {
+        pathname: "/shop" as const,
+        params: {
+          guestAction,
+          guestIntentId,
+          ...(medicineId ? { medicineId } : {}),
+        },
+      }
+    : null;
 
   useEffect(() => {
     Animated.timing(rise, {
@@ -90,7 +105,13 @@ export default function SignupScreen() {
       const verificationToken = await verifySignupCode(email.trim().toLowerCase(), verificationCode);
       const user = await completeSignup(name.trim(), email.trim().toLowerCase(), password, verificationToken);
       setToast({ message: "Your email is verified and your account is ready.", kind: "success" });
-      router.replace((user.role === "customer" ? "/customer-dashboard" : "/dashboard") as never);
+      router.replace(
+        (user.role === "customer" && returnToShop
+          ? returnToShop
+          : user.role === "customer"
+            ? "/customer-dashboard"
+            : "/dashboard") as never,
+      );
     } catch (submitError) {
       showToast(submitError instanceof Error ? submitError.message : "Unable to verify your email.");
     } finally {
@@ -198,7 +219,14 @@ export default function SignupScreen() {
 
           {step === "details" && <View style={styles.footerRow}>
             <Text style={styles.footerText}>Already have an account?</Text>
-            <Link href="/login" asChild><Pressable><Text style={styles.footerLink}>Login</Text></Pressable></Link>
+            <Link
+              href={returnToShop
+                ? { pathname: "/login", params: returnToShop.params }
+                : "/login"}
+              asChild
+            >
+              <Pressable><Text style={styles.footerLink}>Login</Text></Pressable>
+            </Link>
           </View>}
         </Animated.View>
       </ScrollView>
