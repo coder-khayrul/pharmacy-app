@@ -74,6 +74,10 @@ function OrderResult() {
             <Text style={styles.title}>
               {isComplete
                 ? "Order confirmed"
+                : order?.paymentStatus === "pending_verification"
+                  ? "Payment submitted"
+                  : order?.paymentStatus === "rejected"
+                    ? "Payment rejected"
                 : order?.paymentStatus === "failed"
                   ? "Payment failed"
                   : order?.status === "cancelled"
@@ -85,6 +89,10 @@ function OrderResult() {
                 ? order?.paymentMethod === "cash"
                   ? "Your order is placed. Please pay cash when it is delivered."
                   : "Your payment is confirmed and your order is placed."
+                : order?.paymentStatus === "pending_verification"
+                  ? "Your bKash details were submitted. Pharmacy staff will manually verify the transaction before confirming your order."
+                  : order?.paymentStatus === "rejected"
+                    ? "Pharmacy staff could not verify this bKash payment. The order was cancelled and its reserved stock was released."
                 : order?.status === "cancelled" || order?.paymentStatus === "failed"
                   ? "No payment was completed. The reserved stock has been released, and your cart is still available in the shop."
                   : "We are waiting for confirmation from the payment provider. Refresh in a moment if you have completed payment."}

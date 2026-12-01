@@ -24,6 +24,8 @@ import {
   CheckoutRequestError,
   getCheckoutPaymentOptions,
   getShopMedicines,
+  requestBkashPaymentOtp,
+  submitBkashPayment,
   validateCheckoutCoupon,
   type CheckoutCouponPreview,
   type CheckoutCurrencyQuote,
@@ -56,6 +58,17 @@ function CustomerCheckout() {
   const [submitting, setSubmitting] = useState(false);
   const [checkoutStarted, setCheckoutStarted] = useState(false);
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
+  const [bkashPayment, setBkashPayment] = useState<{
+    orderId: string;
+    receiverNumber: string;
+    amountMinor: number;
+    reference: string;
+  } | null>(null);
+  const [bkashSenderNumber, setBkashSenderNumber] = useState("");
+  const [bkashTransactionId, setBkashTransactionId] = useState("");
+  const [bkashOtp, setBkashOtp] = useState("");
+  const [bkashOtpRequested, setBkashOtpRequested] = useState(false);
+  const [bkashAction, setBkashAction] = useState<"request" | "submit" | "cancel" | null>(null);
   const [currencyQuote, setCurrencyQuote] = useState<CheckoutCurrencyQuote | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState(createCheckoutKey);
   const [error, setError] = useState("");
@@ -173,7 +186,7 @@ function CustomerCheckout() {
       return;
     }
     if (paymentMethod === "bkash" && !paymentOptions?.bkash) {
-      setError("bKash sandbox payments are not configured on the server.");
+      setError("Manual bKash payments are not configured on the server.");
       return;
     }
     if (paymentMethod === "stripe" && !paymentOptions?.stripe) {
@@ -199,6 +212,18 @@ function CustomerCheckout() {
         router.replace({ pathname: "/checkout-result", params: { orderId: result.orderId } });
         return;
       }
+      if (paymentMethod === "bkash") {
+        if (!result.bkashInstructions) {
+          throw new Error("The server did not return the manual bKash payment instructions.");
+        }
+        setCreatedOrderId(result.orderId);
+        setBkashPayment({
+          orderId: result.orderId,
+          ...result.bkashInstructions,
+        });
+        setCheckoutStarted(true);
+        return;
+      }
       if (result.requiresCurrencyConfirmation && result.currencyQuote) {
         setCreatedOrderId(result.orderId);
         setCurrencyQuote(result.currencyQuote);
@@ -216,6 +241,50 @@ function CustomerCheckout() {
       setError(submitError instanceof Error ? submitError.message : "Unable to place your order.");
     } finally {
       setSubmitting(false);
+    }
+  };
+  const requestBkashOtp = async () => {
+    if (!user || !bkashPayment || bkashAction) return;
+    setError("");
+    setBkashAction("request");
+    try {
+      await requestBkashPaymentOtp(await user.getIdToken(), bkashPayment.orderId, {
+        senderNumber: bkashSenderNumber.trim(),
+        transactionId: bkashTransactionId.trim(),
+      });
+      setBkashOtpRequested(true);
+      setBkashOtp("");
+    } catch (otpError) {
+      setError(otpError instanceof Error ? otpError.message : "Unable to send the verification code.");
+    } finally {
+      setBkashAction(null);
+    }
+  };
+  const submitBkashPaymentDetails = async () => {
+    if (!user || !bkashPayment || bkashAction) return;
+    setError("");
+    setBkashAction("submit");
+    try {
+      await submitBkashPayment(await user.getIdToken(), bkashPayment.orderId, bkashOtp);
+      clearCart();
+      router.replace({ pathname: "/checkout-result", params: { orderId: bkashPayment.orderId } });
+    } catch (paymentError) {
+      setError(paymentError instanceof Error ? paymentError.message : "Unable to submit your payment details.");
+    } finally {
+      setBkashAction(null);
+    }
+  };
+  const cancelManualBkashOrder = async () => {
+    if (!user || !bkashPayment || bkashAction) return;
+    setError("");
+    setBkashAction("cancel");
+    try {
+      await cancelCheckoutOrder(await user.getIdToken(), bkashPayment.orderId);
+      router.replace({ pathname: "/checkout-result", params: { orderId: bkashPayment.orderId } });
+    } catch (cancelError) {
+      setError(cancelError instanceof Error ? cancelError.message : "Unable to cancel this order.");
+    } finally {
+      setBkashAction(null);
     }
   };
 
@@ -277,7 +346,7 @@ function CustomerCheckout() {
                 placeholder="Full name"
                 placeholderTextColor={palette.muted}
                 value={name}
-                editable={!currencyQuote}
+                editable={!currencyQuote && !checkoutStarted}
                 onChangeText={(value) => {
                   setName(value);
                   setIdempotencyKey(createCheckoutKey());
@@ -289,7 +358,7 @@ function CustomerCheckout() {
                 placeholder="Phone number"
                 placeholderTextColor={palette.muted}
                 value={phone}
-                editable={!currencyQuote}
+                editable={!currencyQuote && !checkoutStarted}
                 onChangeText={(value) => {
                   setPhone(value);
                   setIdempotencyKey(createCheckoutKey());
@@ -302,7 +371,7 @@ function CustomerCheckout() {
                 placeholder="Full delivery address"
                 placeholderTextColor={palette.muted}
                 value={address}
-                editable={!currencyQuote}
+                editable={!currencyQuote && !checkoutStarted}
                 onChangeText={(value) => {
                   setAddress(value);
                   setIdempotencyKey(createCheckoutKey());
@@ -450,7 +519,7 @@ function CustomerCheckout() {
                 title="Cash on delivery"
                 subtitle="Pay when your order arrives"
                 selected={paymentMethod === "cash"}
-                disabled={Boolean(currencyQuote)}
+                disabled={Boolean(currencyQuote) || checkoutStarted}
                 onPress={() => {
                   setPaymentMethod("cash");
                   setIdempotencyKey(createCheckoutKey());
@@ -461,10 +530,10 @@ function CustomerCheckout() {
                 subtitle={checkoutTotal === 0
                   ? "Not needed for a fully discounted cart"
                   : paymentOptions?.bkash
-                    ? "Secure bKash sandbox checkout"
-                    : "Set up bKash sandbox credentials"}
+                    ? "Send Money · verified by pharmacy staff"
+                    : "Set up the receiver number on the server"}
                 selected={paymentMethod === "bkash"}
-                disabled={!paymentOptions?.bkash || Boolean(currencyQuote) || checkoutTotal === 0}
+                disabled={!paymentOptions?.bkash || Boolean(currencyQuote) || checkoutTotal === 0 || checkoutStarted}
                 onPress={() => {
                   setPaymentMethod("bkash");
                   setIdempotencyKey(createCheckoutKey());
@@ -480,7 +549,7 @@ function CustomerCheckout() {
                       : "Stripe hosted checkout · BDT currency"
                     : "Set up Stripe keys, webhook secret, and public API URL"}
                 selected={paymentMethod === "stripe"}
-                disabled={!paymentOptions?.stripe || Boolean(currencyQuote) || checkoutTotal === 0}
+                disabled={!paymentOptions?.stripe || Boolean(currencyQuote) || checkoutTotal === 0 || checkoutStarted}
                 onPress={() => {
                   setPaymentMethod("stripe");
                   setIdempotencyKey(createCheckoutKey());
@@ -491,6 +560,119 @@ function CustomerCheckout() {
               <Text style={styles.promoNote}>
                 Stripe card payments require a payable total of about ৳65 after discounts. The exact minimum can vary with exchange rates.
               </Text>
+            ) : null}
+
+            {bkashPayment ? (
+              <View style={styles.bkashPanel}>
+                <View style={styles.bkashHeader}>
+                  <Text style={styles.bkashBrand}>bKash</Text>
+                  <Text style={styles.bkashHeaderLabel}>SEND MONEY</Text>
+                </View>
+                <Text style={styles.bkashTitle}>Pay with bKash</Text>
+                <Text style={styles.bkashCopy}>
+                  From your personal bKash account, choose Send Money and transfer the exact amount below.
+                </Text>
+                <View style={styles.bkashDetail}>
+                  <Text style={styles.bkashLabel}>Receiver&apos;s bKash number</Text>
+                  <Text selectable style={styles.bkashValue}>{bkashPayment.receiverNumber}</Text>
+                </View>
+                <View style={styles.bkashAmount}>
+                  <Text style={styles.bkashLabel}>Exact payable amount</Text>
+                  <TextInput
+                    accessibilityLabel="Exact bKash payment amount"
+                    editable={false}
+                    value={`৳ ${(bkashPayment.amountMinor / 100).toFixed(2)}`}
+                    style={styles.bkashAmountValue}
+                  />
+                </View>
+                <View style={styles.bkashDetail}>
+                  <Text style={styles.bkashLabel}>Order ID / Payment reference</Text>
+                  <Text selectable style={styles.bkashValue}>{bkashPayment.reference}</Text>
+                </View>
+                <View style={styles.bkashSteps}>
+                  <Text style={styles.bkashStep}>1. Open bKash and choose Send Money.</Text>
+                  <Text style={styles.bkashStep}>2. Send the exact amount to the receiver number above.</Text>
+                  <Text style={styles.bkashStep}>3. Use the Order ID as reference if bKash asks for one.</Text>
+                  <Text style={styles.bkashStep}>4. Enter the sender number and TrxID from the confirmation.</Text>
+                </View>
+                <TextInput
+                  accessibilityLabel="Sender's bKash number"
+                  editable={!bkashAction && !bkashOtpRequested}
+                  keyboardType="phone-pad"
+                  onChangeText={setBkashSenderNumber}
+                  placeholder="Sender's bKash number"
+                  placeholderTextColor={palette.muted}
+                  value={bkashSenderNumber}
+                  style={styles.input}
+                />
+                <TextInput
+                  accessibilityLabel="bKash transaction ID"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  editable={!bkashAction && !bkashOtpRequested}
+                  onChangeText={(value) => setBkashTransactionId(value.toUpperCase())}
+                  placeholder="Transaction ID (TrxID)"
+                  placeholderTextColor={palette.muted}
+                  value={bkashTransactionId}
+                  style={styles.input}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={Boolean(bkashAction)}
+                  onPress={() => void requestBkashOtp()}
+                  style={[styles.bkashButton, bkashAction && styles.buttonDisabled]}
+                >
+                  {bkashAction === "request"
+                    ? <ActivityIndicator size="small" color={palette.white} />
+                    : <Text style={styles.bkashButtonText}>
+                        {bkashOtpRequested ? "Send code again" : "Verify email"}
+                      </Text>}
+                </Pressable>
+                {bkashOtpRequested ? (
+                  <>
+                    <Text style={styles.bkashOtpNote}>
+                      Enter the 6-digit code sent to {user?.email || "your registered email"}.
+                    </Text>
+                    <TextInput
+                      accessibilityLabel="Email verification code"
+                      autoComplete="one-time-code"
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      onChangeText={(value) => setBkashOtp(value.replace(/\D/g, ""))}
+                      placeholder="6-digit email code"
+                      placeholderTextColor={palette.muted}
+                      value={bkashOtp}
+                      style={styles.input}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={Boolean(bkashAction) || bkashOtp.length !== 6}
+                      onPress={() => void submitBkashPaymentDetails()}
+                      style={[
+                        styles.bkashSubmitButton,
+                        (Boolean(bkashAction) || bkashOtp.length !== 6) && styles.buttonDisabled,
+                      ]}
+                    >
+                      {bkashAction === "submit"
+                        ? <ActivityIndicator size="small" color={palette.white} />
+                        : <Text style={styles.bkashButtonText}>Submit payment for verification</Text>}
+                    </Pressable>
+                  </>
+                ) : null}
+                <Text style={styles.bkashFootnote}>
+                  PharmaCare staff will check the TrxID, sender number, and amount before confirming payment. Never share your bKash PIN.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={Boolean(bkashAction)}
+                  onPress={() => void cancelManualBkashOrder()}
+                  style={styles.bkashCancelButton}
+                >
+                  {bkashAction === "cancel"
+                    ? <ActivityIndicator size="small" color={palette.red} />
+                    : <Text style={styles.bkashCancelText}>Cancel this order</Text>}
+                </Pressable>
+              </View>
             ) : null}
 
             {currencyQuote ? (
@@ -530,7 +712,7 @@ function CustomerCheckout() {
             ) : null}
 
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-            {!currencyQuote ? <Pressable
+            {!currencyQuote && !bkashPayment ? <Pressable
               accessibilityRole="button"
               disabled={
                 loading || submitting || validatingCoupon || checkoutStarted ||
@@ -549,11 +731,13 @@ function CustomerCheckout() {
                     ? "Payment started"
                     : paymentMethod === "cash"
                       ? "Place cash-on-delivery order"
-                      : `Continue to ${paymentMethod === "bkash" ? "bKash" : "Stripe"}`}
+                      : paymentMethod === "bkash"
+                        ? "Show bKash payment instructions"
+                        : "Continue to Stripe"}
                 </Text>
               )}
             </Pressable> : null}
-            {createdOrderId ? (
+            {createdOrderId && !bkashPayment ? (
               <Pressable
                 onPress={() => router.replace({ pathname: "/checkout-result", params: { orderId: createdOrderId } })}
                 style={styles.textButton}
@@ -562,7 +746,11 @@ function CustomerCheckout() {
               </Pressable>
             ) : null}
             <Text style={styles.disclaimer}>
-              Online payments are processed by the provider. PharmaCare never collects your wallet PIN, OTP, or card number.
+              {paymentMethod === "bkash"
+                ? "PharmaCare never collects your bKash PIN or wallet OTP. Email verification codes are only used to submit payment details."
+                : paymentMethod === "stripe"
+                  ? "Card payments are processed by Stripe. PharmaCare never collects your card number."
+                  : "Pay cash only when your order is delivered."}
             </Text>
           </View>
         </View>
@@ -743,6 +931,67 @@ const styles = StyleSheet.create({
   quoteTitle: { color: palette.text, fontSize: 15, fontWeight: "800" },
   quoteText: { marginTop: 8, color: palette.text, fontSize: 13, fontWeight: "700" },
   quoteNote: { marginTop: 10, color: palette.muted, fontSize: 12, lineHeight: 18 },
+  bkashPanel: {
+    marginTop: 16,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#f0b5cd",
+    borderRadius: 14,
+    padding: 15,
+    backgroundColor: "#fff8fb",
+  },
+  bkashHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginHorizontal: -15,
+    marginTop: -15,
+    marginBottom: 15,
+    paddingHorizontal: 15,
+    paddingVertical: 13,
+    backgroundColor: "#e2136e",
+  },
+  bkashBrand: { color: palette.white, fontSize: 21, fontWeight: "900", fontStyle: "italic" },
+  bkashHeaderLabel: { color: palette.white, fontSize: 11, fontWeight: "800", letterSpacing: 1.2 },
+  bkashTitle: { color: "#33232b", fontSize: 17, fontWeight: "800" },
+  bkashCopy: { marginTop: 6, marginBottom: 13, color: "#6d5661", fontSize: 12, lineHeight: 18 },
+  bkashDetail: { marginBottom: 10 },
+  bkashLabel: { color: "#806a75", fontSize: 11, fontWeight: "700" },
+  bkashValue: { marginTop: 4, color: "#33232b", fontSize: 14, fontWeight: "800" },
+  bkashAmount: {
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: "#f0b5cd",
+    borderRadius: 9,
+    padding: 10,
+    backgroundColor: palette.white,
+  },
+  bkashAmountValue: { marginTop: 3, padding: 0, color: "#e2136e", fontSize: 20, fontWeight: "900" },
+  bkashSteps: { gap: 6, marginBottom: 14 },
+  bkashStep: { color: "#5b4650", fontSize: 12, lineHeight: 18 },
+  bkashButton: {
+    minHeight: 46,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 9,
+    borderRadius: 9,
+    paddingHorizontal: 14,
+    backgroundColor: "#e2136e",
+  },
+  bkashSubmitButton: {
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 8,
+    borderRadius: 9,
+    paddingHorizontal: 14,
+    backgroundColor: "#b60f59",
+  },
+  bkashButtonText: { color: palette.white, fontSize: 13, fontWeight: "800", textAlign: "center" },
+  bkashOtpNote: { marginBottom: 8, color: "#6d5661", fontSize: 12, lineHeight: 18 },
+  bkashFootnote: { marginTop: 4, color: "#806a75", fontSize: 11, lineHeight: 17 },
+  bkashCancelButton: { alignSelf: "center", minHeight: 38, justifyContent: "center", marginTop: 4, paddingHorizontal: 12 },
+  bkashCancelText: { color: palette.red, fontSize: 12, fontWeight: "700" },
   paymentChoice: {
     flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 12,
     borderWidth: 1, borderColor: palette.border, backgroundColor: palette.white,

@@ -127,6 +127,9 @@ export type StaffOrder = {
   paymentMethod: CheckoutPaymentMethod;
   paymentStatus: CheckoutOrder["paymentStatus"];
   customer: { name: string; phone: string };
+  bkashSenderNumber?: string;
+  bkashTransactionId?: string;
+  bkashSubmittedAmount?: number | null;
   items: Array<{ name: string; quantity: number }>;
   total: number;
   createdAt: string;
@@ -193,7 +196,7 @@ export type CheckoutOrder = {
   status: "awaiting_payment" | "placed" | "paid" | "cancelled";
   fulfillmentStatus: string;
   paymentMethod: CheckoutPaymentMethod;
-  paymentStatus: "due" | "pending" | "paid" | "cancelled" | "failed";
+  paymentStatus: "due" | "pending" | "pending_verification" | "paid" | "cancelled" | "failed" | "rejected";
   subtotal?: number;
   discount?: number;
   couponCode?: string;
@@ -553,6 +556,17 @@ export const verifyStaffCashPayment = (idToken: string, orderId: string) =>
     { verifyCashPayment: true },
   );
 
+export const reviewStaffBkashPayment = (
+  idToken: string,
+  orderId: string,
+  decision: "approve" | "reject",
+) => staffRequest<{ order: StaffOrder }>(
+  `orders/${encodeURIComponent(orderId)}/payment`,
+  idToken,
+  "PATCH",
+  { decision },
+);
+
 const checkoutRequest = async <T,>(
   path: string,
   idToken?: string,
@@ -604,11 +618,36 @@ export const createCheckoutOrder = (
 ) => checkoutRequest<{
   orderId: string;
   checkoutUrl?: string;
+  bkashInstructions?: {
+    receiverNumber: string;
+    amountMinor: number;
+    reference: string;
+  };
   requiresCurrencyConfirmation?: boolean;
   currencyQuote?: CheckoutCurrencyQuote;
   paymentCurrency?: string;
   amountMinor?: number;
 }>("orders", idToken, payload);
+
+export const requestBkashPaymentOtp = (
+  idToken: string,
+  orderId: string,
+  payload: { senderNumber: string; transactionId: string },
+) => checkoutRequest<{ message: string }>(
+  `orders/${encodeURIComponent(orderId)}/bkash/request-otp`,
+  idToken,
+  payload,
+);
+
+export const submitBkashPayment = (
+  idToken: string,
+  orderId: string,
+  code: string,
+) => checkoutRequest<{ orderId: string; paymentStatus: "pending_verification" }>(
+  `orders/${encodeURIComponent(orderId)}/bkash/submit`,
+  idToken,
+  { code },
+);
 
 export const validateCheckoutCoupon = (
   idToken: string,

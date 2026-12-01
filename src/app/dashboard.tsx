@@ -33,6 +33,7 @@ import {
   updateAdminMedicine,
   updateStaffMedicineStock,
   updateStaffOrderFulfillment,
+  reviewStaffBkashPayment,
   verifyStaffCashPayment,
   type AdminDashboardOverview,
   type AdminCoupon,
@@ -325,14 +326,17 @@ function StaffOrderCard({
   busy,
   onAdvance,
   onVerifyPayment,
+  onReviewBkashPayment,
 }: {
   order: StaffOrder;
   busy: boolean;
   onAdvance: (orderId: string, nextStatus: "processing" | "ready" | "completed") => void;
   onVerifyPayment: (orderId: string) => void;
+  onReviewBkashPayment: (orderId: string, decision: "approve" | "reject") => void;
 }) {
   const nextStatus = nextStaffFulfillment(order);
   const canVerifyCash = order.paymentMethod === "cash" && order.paymentStatus === "due";
+  const canReviewBkash = order.paymentMethod === "bkash" && order.paymentStatus === "pending_verification";
   const itemCount = order.items.reduce((total, item) => total + item.quantity, 0);
 
   return (
@@ -352,6 +356,16 @@ function StaffOrderCard({
       <Text numberOfLines={2} style={styles.staffOrderItems}>
         {order.items.map((item) => `${item.name} × ${item.quantity}`).join(" · ") || "Order items unavailable"}
       </Text>
+      {canReviewBkash ? (
+        <View style={styles.staffBkashDetails}>
+          <Text style={styles.staffBkashHeading}>bKash payment submitted</Text>
+          <Text style={styles.staffBkashDetail}>Sender: {order.bkashSenderNumber || "Not provided"}</Text>
+          <Text style={styles.staffBkashDetail}>TrxID: {order.bkashTransactionId || "Not provided"}</Text>
+          <Text style={styles.staffBkashDetail}>
+            Submitted: ৳{(order.bkashSubmittedAmount ?? order.total).toFixed(2)}
+          </Text>
+        </View>
+      ) : null}
       <View style={styles.staffOrderFooter}>
         <View>
           <Text style={styles.staffOrderTotal}>৳{order.total.toFixed(2)}</Text>
@@ -372,6 +386,30 @@ function StaffOrderCard({
                 : <Text style={styles.staffSecondaryActionText}>Verify cash</Text>}
             </Pressable>
           ) : null}
+          {canReviewBkash ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => onReviewBkashPayment(order.id, "reject")}
+                style={[styles.staffRejectAction, busy && styles.staffDisabled]}
+              >
+                {busy
+                  ? <ActivityIndicator size="small" color={palette.red} />
+                  : <Text style={styles.staffRejectActionText}>Reject</Text>}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => onReviewBkashPayment(order.id, "approve")}
+                style={[styles.staffPrimaryAction, busy && styles.staffDisabled]}
+              >
+                {busy
+                  ? <ActivityIndicator size="small" color={palette.white} />
+                  : <Text style={styles.staffPrimaryActionText}>Approve payment</Text>}
+              </Pressable>
+            </>
+          ) : null}
           {nextStatus ? (
             <Pressable
               accessibilityRole="button"
@@ -383,8 +421,12 @@ function StaffOrderCard({
                 ? <ActivityIndicator size="small" color={palette.white} />
                 : <Text style={styles.staffPrimaryActionText}>{getFulfillmentActionLabel(nextStatus)}</Text>}
             </Pressable>
+          ) : order.paymentStatus === "pending_verification" ? (
+            <Text style={styles.staffAwaitingPayment}>Awaiting staff verification</Text>
           ) : order.paymentStatus === "pending" ? (
-            <Text style={styles.staffAwaitingPayment}>Awaiting provider confirmation</Text>
+            <Text style={styles.staffAwaitingPayment}>
+              {order.paymentMethod === "bkash" ? "Awaiting customer submission" : "Awaiting provider confirmation"}
+            </Text>
           ) : null}
         </View>
       </View>
@@ -561,6 +603,28 @@ function StaffDashboardContent() {
     }
   };
 
+  const reviewBkashPayment = async (orderId: string, decision: "approve" | "reject") => {
+    setUpdatingOrderId(orderId);
+    setOrdersError("");
+    setNotice("");
+    try {
+      if (!auth.currentUser) throw new Error("Please sign in again to review payments.");
+      const result = await reviewStaffBkashPayment(
+        await auth.currentUser.getIdToken(),
+        orderId,
+        decision,
+      );
+      setOrders((current) => current.map((order) =>
+        order.id === orderId ? result.order : order));
+      setNotice(`bKash payment for order #${result.order.orderNumber} ${decision === "approve" ? "approved" : "rejected"}.`);
+      await Promise.all([loadDashboard(false), loadOrders()]);
+    } catch (error) {
+      setOrdersError(error instanceof Error ? error.message : "Unable to review this bKash payment.");
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
   const stats: { label: string; value: number; icon: AppIconName; color: string }[] = [
     { label: "Today's orders", value: overview.todayOrders, icon: "ClipboardList", color: palette.emerald },
     { label: "Pending orders", value: overview.pendingOrders, icon: "Clock3", color: palette.orange },
@@ -696,6 +760,7 @@ function StaffDashboardContent() {
         busy={updatingOrderId === order.id}
         onAdvance={(orderId, nextStatus) => void advanceOrder(orderId, nextStatus)}
         onVerifyPayment={(orderId) => void verifyCashPayment(orderId)}
+        onReviewBkashPayment={(orderId, decision) => void reviewBkashPayment(orderId, decision)}
       />
     ));
   };
@@ -805,6 +870,7 @@ function StaffDashboardContent() {
                   busy={updatingOrderId === order.id}
                   onAdvance={(orderId, nextStatus) => void advanceOrder(orderId, nextStatus)}
                   onVerifyPayment={(orderId) => void verifyCashPayment(orderId)}
+                  onReviewBkashPayment={(orderId, decision) => void reviewBkashPayment(orderId, decision)}
                 />
               ))}
             </>
@@ -1283,6 +1349,27 @@ function AdminDashboardContent() {
     }
   };
 
+  const reviewBkashPayment = async (orderId: string, decision: "approve" | "reject") => {
+    setUpdatingOrderId(orderId);
+    setError("");
+    setNotice("");
+    try {
+      const result = await reviewStaffBkashPayment(
+        await getToken("review this bKash payment"),
+        orderId,
+        decision,
+      );
+      setOrders((current) => current.map((order) =>
+        order.id === orderId ? result.order : order));
+      setNotice(`bKash payment for order #${result.order.orderNumber} ${decision === "approve" ? "approved" : "rejected"}.`);
+      await Promise.all([loadOverview(false), loadOrders()]);
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : "Unable to review this bKash payment.");
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
   const refreshCurrentTab = () => {
     void loadOverview();
     if (activeTab === "Medicines" || activeTab === "Inventory") void loadMedicines();
@@ -1488,6 +1575,7 @@ function AdminDashboardContent() {
         busy={updatingOrderId === order.id}
         onAdvance={(orderId, nextStatus) => void advanceOrder(orderId, nextStatus)}
         onVerifyPayment={(orderId) => void verifyCashPayment(orderId)}
+        onReviewBkashPayment={(orderId, decision) => void reviewBkashPayment(orderId, decision)}
       />
     ));
   };
@@ -1798,7 +1886,7 @@ function AdminDashboardContent() {
         <Text style={styles.adminEyebrow}>{activeTab === "Payments" ? "PAYMENT REVIEW" : "ORDER MANAGEMENT"}</Text>
         <Text style={styles.adminTitle}>{activeTab === "Payments" ? "Manage payments" : "Manage orders"}</Text>
         <Text style={styles.adminSubtitle}>
-          Online payments are confirmed by the payment provider. Staff can verify cash received.
+          Review submitted bKash transactions, verify cash received, and track card payments.
         </Text>
       </View>
       <View style={styles.adminPanel}>
@@ -2091,6 +2179,15 @@ const styles = StyleSheet.create({
   staffStatusText: { color: palette.emeraldDark, fontSize: 9, fontWeight: "800" },
   staffOrderCustomer: { marginTop: 12, color: palette.text, fontSize: 11, fontWeight: "700" },
   staffOrderItems: { marginTop: 5, color: palette.muted, fontSize: 10, lineHeight: 15 },
+  staffBkashDetails: {
+    gap: 4,
+    marginTop: 11,
+    borderRadius: 10,
+    padding: 10,
+    backgroundColor: "#fff3f8",
+  },
+  staffBkashHeading: { marginBottom: 2, color: "#b60f59", fontSize: 10, fontWeight: "800" },
+  staffBkashDetail: { color: palette.text, fontSize: 10, lineHeight: 15 },
   staffOrderFooter: {
     flexDirection: "row",
     alignItems: "center",
@@ -2123,6 +2220,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   staffSecondaryActionText: { color: palette.emeraldDark, fontSize: 10, fontWeight: "800" },
+  staffRejectAction: {
+    minHeight: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: palette.red,
+    borderRadius: 9,
+    paddingHorizontal: 10,
+  },
+  staffRejectActionText: { color: palette.red, fontSize: 10, fontWeight: "800" },
   staffAwaitingPayment: { maxWidth: 120, color: palette.orange, fontSize: 9, fontWeight: "700", textAlign: "right" },
   staffDisabled: { opacity: 0.6 },
   staffSearchBox: {
