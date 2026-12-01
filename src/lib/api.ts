@@ -126,6 +126,7 @@ export type StaffOrder = {
   fulfillmentStatus: string;
   paymentMethod: CheckoutPaymentMethod;
   paymentStatus: CheckoutOrder["paymentStatus"];
+  invoiceEmailStatus?: "sending" | "sent" | "failed";
   customer: { name: string; phone: string };
   bkashSenderNumber?: string;
   bkashTransactionId?: string;
@@ -370,7 +371,7 @@ export const getMedicines = async (idToken: string): Promise<MedicineInventoryIt
 const staffRequest = async <T,>(
   path: string,
   idToken: string,
-  method: "GET" | "PATCH" = "GET",
+  method: "GET" | "POST" | "PATCH" = "GET",
   body?: Record<string, unknown>,
 ): Promise<T> => {
   const url = `${getApiUrl()}/staff/${path}`;
@@ -547,6 +548,14 @@ export const updateStaffOrderFulfillment = (
   "PATCH",
   { fulfillmentStatus },
 );
+
+export const retryStaffOrderInvoice = (idToken: string, orderId: string) =>
+  staffRequest<{ order: StaffOrder }>(
+    `orders/${encodeURIComponent(orderId)}/invoice`,
+    idToken,
+    "POST",
+    {},
+  );
 
 export const verifyStaffCashPayment = (idToken: string, orderId: string) =>
   staffRequest<{ order: StaffOrder }>(

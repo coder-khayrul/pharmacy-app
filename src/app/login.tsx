@@ -22,6 +22,7 @@ export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [toast, setToast] = useState("");
+  const [toastKind, setToastKind] = useState<"error" | "success">("error");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -38,7 +39,7 @@ export default function LoginScreen() {
       style={styles.screen}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <FormToast message={toast} kind="error" onDismiss={() => setToast("")} />
+      <FormToast message={toast} kind={toastKind} onDismiss={() => setToast("")} />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -89,6 +90,7 @@ export default function LoginScreen() {
               disabled={isSubmitting}
               onPress={async () => {
                 setToast("");
+                setToastKind("error");
                 if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
                   setToast("Enter your email address first to reset your password.");
                   return;
@@ -96,8 +98,10 @@ export default function LoginScreen() {
                 setIsSubmitting(true);
                 try {
                   await requestPasswordReset(email.trim().toLowerCase());
+                  setToastKind("success");
                   setToast("If an account exists for this email, a password reset link has been sent.");
                 } catch (resetError) {
+                  setToastKind("error");
                   setToast(resetError instanceof Error ? resetError.message : "Unable to send a reset email.");
                 } finally {
                   setIsSubmitting(false);
@@ -113,6 +117,7 @@ export default function LoginScreen() {
             disabled={isSubmitting}
             onPress={async () => {
               setToast("");
+              setToastKind("error");
               if (!email.trim()) {
                 setToast("Enter your email address.");
                 return;

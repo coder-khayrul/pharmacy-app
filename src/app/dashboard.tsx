@@ -33,6 +33,7 @@ import {
   updateAdminMedicine,
   updateStaffMedicineStock,
   updateStaffOrderFulfillment,
+  retryStaffOrderInvoice,
   reviewStaffBkashPayment,
   verifyStaffCashPayment,
   type AdminDashboardOverview,
@@ -327,12 +328,14 @@ function StaffOrderCard({
   onAdvance,
   onVerifyPayment,
   onReviewBkashPayment,
+  onRetryInvoice,
 }: {
   order: StaffOrder;
   busy: boolean;
   onAdvance: (orderId: string, nextStatus: "processing" | "ready" | "completed") => void;
   onVerifyPayment: (orderId: string) => void;
   onReviewBkashPayment: (orderId: string, decision: "approve" | "reject") => void;
+  onRetryInvoice: (orderId: string) => void;
 }) {
   const nextStatus = nextStaffFulfillment(order);
   const canVerifyCash = order.paymentMethod === "cash" && order.paymentStatus === "due";
@@ -365,6 +368,11 @@ function StaffOrderCard({
             Submitted: ৳{(order.bkashSubmittedAmount ?? order.total).toFixed(2)}
           </Text>
         </View>
+      ) : null}
+      {order.invoiceEmailStatus ? (
+        <Text style={styles.staffInvoiceStatus}>
+          Invoice email: {formatStaffStatus(order.invoiceEmailStatus)}
+        </Text>
       ) : null}
       <View style={styles.staffOrderFooter}>
         <View>
@@ -409,6 +417,18 @@ function StaffOrderCard({
                   : <Text style={styles.staffPrimaryActionText}>Approve payment</Text>}
               </Pressable>
             </>
+          ) : null}
+          {order.invoiceEmailStatus === "failed" ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => onRetryInvoice(order.id)}
+              style={[styles.staffSecondaryAction, busy && styles.staffDisabled]}
+            >
+              {busy
+                ? <ActivityIndicator size="small" color={palette.emeraldDark} />
+                : <Text style={styles.staffSecondaryActionText}>Retry invoice email</Text>}
+            </Pressable>
           ) : null}
           {nextStatus ? (
             <Pressable
@@ -576,10 +596,14 @@ function StaffDashboardContent() {
       setNotice(`Order #${result.order.orderNumber} updated.`);
       await loadDashboard(false);
     } catch (error) {
-      setOrdersError(error instanceof Error ? error.message : "Unable to update this order.");
-      if (error instanceof Error && error.message.includes("changed")) {
+      const message = error instanceof Error ? error.message : "Unable to update this order.";
+      if (
+        error instanceof Error &&
+        (message.includes("changed") || message.includes("invoice email could not be sent"))
+      ) {
         await loadOrders();
       }
+      setOrdersError(message);
     } finally {
       setUpdatingOrderId(null);
     }
@@ -619,7 +643,30 @@ function StaffDashboardContent() {
       setNotice(`bKash payment for order #${result.order.orderNumber} ${decision === "approve" ? "approved" : "rejected"}.`);
       await Promise.all([loadDashboard(false), loadOrders()]);
     } catch (error) {
-      setOrdersError(error instanceof Error ? error.message : "Unable to review this bKash payment.");
+      const message = error instanceof Error ? error.message : "Unable to review this bKash payment.";
+      setOrdersError(message);
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
+  const retryInvoiceEmail = async (orderId: string) => {
+    setUpdatingOrderId(orderId);
+    setOrdersError("");
+    setNotice("");
+    try {
+      if (!auth.currentUser) throw new Error("Please sign in again to resend invoices.");
+      const result = await retryStaffOrderInvoice(
+        await auth.currentUser.getIdToken(),
+        orderId,
+      );
+      setOrders((current) => current.map((order) =>
+        order.id === orderId ? result.order : order));
+      setNotice(`Invoice emailed to the customer for order #${result.order.orderNumber}.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to resend this invoice.";
+      await loadOrders();
+      setOrdersError(message);
     } finally {
       setUpdatingOrderId(null);
     }
@@ -761,6 +808,7 @@ function StaffDashboardContent() {
         onAdvance={(orderId, nextStatus) => void advanceOrder(orderId, nextStatus)}
         onVerifyPayment={(orderId) => void verifyCashPayment(orderId)}
         onReviewBkashPayment={(orderId, decision) => void reviewBkashPayment(orderId, decision)}
+        onRetryInvoice={(orderId) => void retryInvoiceEmail(orderId)}
       />
     ));
   };
@@ -871,6 +919,7 @@ function StaffDashboardContent() {
                   onAdvance={(orderId, nextStatus) => void advanceOrder(orderId, nextStatus)}
                   onVerifyPayment={(orderId) => void verifyCashPayment(orderId)}
                   onReviewBkashPayment={(orderId, decision) => void reviewBkashPayment(orderId, decision)}
+                  onRetryInvoice={(orderId) => void retryInvoiceEmail(orderId)}
                 />
               ))}
             </>
@@ -1322,8 +1371,12 @@ function AdminDashboardContent() {
       setNotice(`Order #${result.order.orderNumber} updated.`);
       await loadOverview(false);
     } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : "Unable to update this order.");
-      if (updateError instanceof Error && updateError.message.includes("changed")) await loadOrders();
+      const message = updateError instanceof Error ? updateError.message : "Unable to update this order.";
+      if (
+        updateError instanceof Error &&
+        (message.includes("changed") || message.includes("invoice email could not be sent"))
+      ) await loadOrders();
+      setError(message);
     } finally {
       setUpdatingOrderId(null);
     }
@@ -1364,7 +1417,29 @@ function AdminDashboardContent() {
       setNotice(`bKash payment for order #${result.order.orderNumber} ${decision === "approve" ? "approved" : "rejected"}.`);
       await Promise.all([loadOverview(false), loadOrders()]);
     } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : "Unable to review this bKash payment.");
+      const message = updateError instanceof Error ? updateError.message : "Unable to review this bKash payment.";
+      setError(message);
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
+  const retryInvoiceEmail = async (orderId: string) => {
+    setUpdatingOrderId(orderId);
+    setError("");
+    setNotice("");
+    try {
+      const result = await retryStaffOrderInvoice(
+        await getToken("resend this order invoice"),
+        orderId,
+      );
+      setOrders((current) => current.map((order) =>
+        order.id === orderId ? result.order : order));
+      setNotice(`Invoice emailed to the customer for order #${result.order.orderNumber}.`);
+    } catch (updateError) {
+      const message = updateError instanceof Error ? updateError.message : "Unable to resend this invoice.";
+      await loadOrders();
+      setError(message);
     } finally {
       setUpdatingOrderId(null);
     }
@@ -1576,6 +1651,7 @@ function AdminDashboardContent() {
         onAdvance={(orderId, nextStatus) => void advanceOrder(orderId, nextStatus)}
         onVerifyPayment={(orderId) => void verifyCashPayment(orderId)}
         onReviewBkashPayment={(orderId, decision) => void reviewBkashPayment(orderId, decision)}
+        onRetryInvoice={(orderId) => void retryInvoiceEmail(orderId)}
       />
     ));
   };
@@ -2179,6 +2255,7 @@ const styles = StyleSheet.create({
   staffStatusText: { color: palette.emeraldDark, fontSize: 9, fontWeight: "800" },
   staffOrderCustomer: { marginTop: 12, color: palette.text, fontSize: 11, fontWeight: "700" },
   staffOrderItems: { marginTop: 5, color: palette.muted, fontSize: 10, lineHeight: 15 },
+  staffInvoiceStatus: { marginTop: 9, color: palette.muted, fontSize: 10, fontWeight: "700" },
   staffBkashDetails: {
     gap: 4,
     marginTop: 11,
